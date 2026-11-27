@@ -446,7 +446,7 @@ async function viewAlerts() {
   const pre = current.alertPrefill || {};
   current.alertPrefill = null;
   const isMac = navigator.platform.includes("Mac");
-  $("#view").innerHTML = `<div class="pn al-info">${ICO_BELL2}<span>Alarmlar uygulama açıkken dakikada bir kontrol edilir. Tetiklenince ekranın köşesinde${isMac ? " ve Mac'in bildirim merkezinde" : " ve tarayıcı bildirimi olarak"} görünür.</span><span class="fl"></span><span id="notifst"></span></div>
+  $("#view").innerHTML = `<div class="pn al-info">${ICO_BELL2}<span>Fiyat alarmları dakikada bir, KAP bildirimleri 5 dakikada bir, uygulama açıkken kontrol edilir. Tetiklenince ekranın köşesinde${isMac ? " ve Mac'in bildirim merkezinde" : " ve tarayıcı bildirimi olarak"} görünür.</span><span class="fl"></span><span id="notifst"></span></div>
     <div class="al">
       <section class="pn al-l" aria-labelledby="yat"><div class="ph"><h2 class="h2" id="yat">YENİ ALARM</h2></div>
         <form id="alf" class="pbody" autocomplete="off" style="padding:14px">
@@ -460,6 +460,10 @@ async function viewAlerts() {
           <div class="al-cmd"><span class="sub">Komut çubuğundan</span><div class="chips"><span class="kbd">ALARM THYAO &gt; 320</span><span class="kbd">ALARM ASELS &lt; 300</span><span class="kbd">ALARM GARAN %5</span></div></div>
         </form></section>
       <div class="al-r">
+        <section class="pn" aria-labelledby="kapt"><div class="ph"><h2 class="h2" id="kapt">KAP BİLDİRİM ALARMI</h2><span class="sub" id="kaps"></span><span class="fl"></span>
+          <button type="button" class="btn2" id="kapchk" style="height:28px">Şimdi kontrol et</button>
+          <div class="seg sm" role="group" aria-label="KAP bildirim alarmı" id="kapseg"><button type="button" data-k="1">Açık</button><button type="button" data-k="0">Kapalı</button></div></div>
+          <div id="kapl"><div class="empty">yükleniyor…</div></div></section>
         <section class="pn" aria-labelledby="ttt"><div class="ph"><h2 class="h2" id="ttt">TETİKLENENLER</h2><span class="sub" id="alevs"></span></div><div id="alev"><div class="empty">yükleniyor…</div></div></section>
         <section class="pn" aria-labelledby="akt"><div class="ph"><h2 class="h2" id="akt">AKTİF ALARMLAR</h2><span class="sub" id="allists"></span></div><div id="allist"><div class="empty">yükleniyor…</div></div></section>
       </div>
@@ -518,6 +522,38 @@ async function viewAlerts() {
     catch (err) { toast(err.message); }
   };
   renderAlerts();
+  renderKap();
+  $("#kapseg").onclick = async (e) => {
+    const b = e.target.closest("button[data-k]");
+    if (!b) return;
+    await api("/api/kap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: b.dataset.k === "1" }) }).catch((err) => toast(err.message));
+    renderKap();
+  };
+  $("#kapchk").onclick = async () => {
+    const b = $("#kapchk");
+    b.disabled = true; b.textContent = "Kontrol ediliyor…";
+    try { const r = await api("/api/kap/check", { method: "POST" }); toast(r.new ? `${r.new} yeni KAP bildirimi` : "Yeni KAP bildirimi yok"); pollAlertEvents(false); }
+    catch (err) { toast(err.message); }
+    finally { if ($("#kapchk")) { b.disabled = false; b.textContent = "Şimdi kontrol et"; renderKap(); } }
+  };
+}
+
+// KAP bildirim alarmı: izleme listesi + portföydeki hisselerin yeni bildirimleri
+async function renderKap() {
+  const d = await api("/api/kap").catch(() => null);
+  if (!d || !$("#kapl")) return;
+  $("#kapseg").querySelectorAll("button").forEach((b) => { const on = (b.dataset.k === "1") === d.enabled; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $("#kapchk").hidden = !d.enabled;
+  const last = d.last_check ? new Date(d.last_check * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : null;
+  $("#kaps").textContent = d.enabled ? `${d.symbols.length} hisse izleniyor${last ? " · son kontrol " + last : ""}` : "kapalı";
+  const syms = d.symbols.length ? `<span class="m">${d.symbols.map(esc).join(" · ")}</span>` : "İzleme listen ve portföyün boş.";
+  if (!d.enabled) { $("#kapl").innerHTML = `<div class="empty">KAP bildirim alarmı kapalı. Açınca izleme listendeki ve portföyündeki hisselere yeni bildirim düştüğünde haber verilir.</div>`; return; }
+  $("#kapl").innerHTML = (d.items.length ? `<ul class="kapl kapa">${d.items.map((k) => `<li><span class="m d3">${esc(kapDate(k.date))}</span>
+      <a href="#hisse/${esc(k.symbol)}" class="sym" data-go="${esc(k.symbol)}">${esc(k.symbol)}</a>
+      ${k.url ? `<a href="${esc(k.url)}" target="_blank" rel="noopener" class="kt">${esc(k.title)}</a>` : `<span class="kt">${esc(k.title)}</span>`}</li>`).join("")}</ul>`
+    : `<div class="empty">Henüz yeni bildirim yok. İlk kontrolde mevcut bildirimler kaydedilir, sonrasında gelen her yeni bildirim burada ve bildirim olarak görünür.</div>`)
+    + `<div class="kapf sub">İzlenen hisseler: ${syms}</div>`;
+  $("#kapl").querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); go("hisse", a.dataset.go); }));
 }
 
 async function renderAlerts() {
@@ -569,11 +605,11 @@ async function pollAlertEvents(first) {
     try { localStorage.setItem("bist-alert-seen", String(Math.max(...d.events.map((e) => e.time)))); } catch {}
     if (!first || Date.now() / 1000 - fresh[fresh.length - 1].time < 600) {
       fresh.forEach((e) => {
-        toast("🔔 " + e.text, 10000);
-        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification("BIST Terminal alarmı", { body: e.text });
+        toast((e.kind === "kap" ? "📄 " : "🔔 ") + e.text, 10000);
+        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(e.kind === "kap" ? "Yeni KAP bildirimi" : "BIST Terminal alarmı", { body: e.text });
       });
     }
-    if (current.view === "alarmlar") renderAlerts();
+    if (current.view === "alarmlar") { renderAlerts(); renderKap(); }
   }
   const n = d.alerts.filter((a) => a.active).length;
   const b = document.querySelector('#nav [data-v="alarmlar"] .nb');
@@ -955,4 +991,74 @@ function tabNotes(el, s) {
   ta.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } };
   $("#nsave").onclick = save;
   el.querySelectorAll(".no-o").forEach((b) => (b.onclick = () => { current.stockTab = "not"; go("hisse", b.dataset.s); }));
+}
+
+
+// ---------------------------------------------------------------- Portföy performansı
+// Bugünkü pozisyonların dönem içindeki seyri; BIST 100, USD/TRY ve birikimli TÜFE ile karşılaştırma
+const PF_PER = [["1mo", "1A"], ["3mo", "3A"], ["6mo", "6A"], ["1y", "1Y"]];
+const PF_SERIES = [["portfolio", "Portföy"], ["xu100", "BIST 100"], ["usd", "USD/TRY"], ["inflation", "TÜFE"]];
+let pfChart = null;
+async function renderPerf() {
+  const box = $("#pfpc");
+  if (!box) return;
+  current.pfPer = current.pfPer || "1y";
+  const seg = $("#pfper");
+  seg.innerHTML = segHtml(PF_PER, current.pfPer);
+  segBind(seg, (k) => { current.pfPer = k; renderPerf(); });
+  if (!state.portfolio.length) {
+    if (pfChart) { pfChart.remove(); pfChart = null; }
+    box.innerHTML = '<div class="empty">Portföye varlık ekleyince performans grafiği burada görünür</div>';
+    $("#pfpk").innerHTML = ""; $("#pfph").innerHTML = "";
+    return;
+  }
+  const per = current.pfPer;
+  box.innerHTML = '<div class="empty">Fiyat geçmişi yükleniyor…</div>';
+  let d;
+  try { d = await api("/api/portfolio/history?period=" + per); }
+  catch (e) { if ($("#pfpc")) box.innerHTML = `<div class="empty">Performans hesaplanamadı: ${esc(e.message)}</div>`; return; }
+  if (!$("#pfpc") || current.pfPer !== per) return;
+  if (pfChart) { pfChart.remove(); pfChart = null; }
+  if (!d.days.length) { box.innerHTML = '<div class="empty">Pozisyonların fiyat geçmişi alınamadı</div>'; return; }
+  const last = (k) => { const a = d.series[k] || []; for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; };
+  const pr = last("portfolio"), xu = last("xu100");
+  const kp = (lbl, v, extra = "") => `<div class="pfkp"><span class="sub">${lbl}</span><span class="m pv ${cls(v)}">${v == null ? "—" : pct(v, 1)}</span>${extra}</div>`;
+  const dv = d.dividends;
+  $("#pfpk").innerHTML = kp("Portföy", pr, d.value_start != null ? `<span class="sub m">${fmt(d.value_start, 0)} → ${fmt(d.value_end, 0)} ₺</span>` : "")
+    + kp("BIST 100", xu) + kp("USD/TRY", last("usd")) + kp("TÜFE (birikimli)", last("inflation"))
+    + kp("BIST 100'e göre", pr != null && xu != null ? pr - xu : null, '<span class="sub">puan fark</span>')
+    + `<div class="pfkp"><span class="sub">Son 12 ay temettü</span><span class="m pv">${dv && dv.total ? fmt(dv.total, 0) + " ₺" : "—"}</span><span class="sub">${dv && dv.yield ? "verim " + pct(dv.yield, 1).replace("+", "") + " · brüt, tahmini" : "brüt, tahmini"}</span></div>`;
+  box.innerHTML = "";
+  const L = window.LightweightCharts;
+  const themeOpts = () => ({ layout: { background: { type: "solid", color: renk("panel") }, textColor: renk("text3"), fontFamily: renk("font-num") || "monospace", fontSize: 11 },
+    grid: { vertLines: { color: renk("grid") }, horzLines: { color: renk("grid") } }, rightPriceScale: { borderColor: renk("line") }, timeScale: { borderColor: renk("line") } });
+  const chart = L.createChart(box, { autoSize: true, ...themeOpts(), localization: { locale: "tr-TR", priceFormatter: (p) => pct(p, 1) } });
+  pfChart = chart;
+  const lines = [];
+  PF_SERIES.forEach(([k, label], i) => {
+    const vals = d.series[k];
+    if (!vals) return;
+    const s = chart.addSeries(L.LineSeries, { color: seriesColor(i), lineWidth: i === 0 ? 3 : 2, lineStyle: seriesDashed(i) ? 2 : 0, priceLineVisible: false, lastValueVisible: true, title: label });
+    s.setData(d.days.map((t, j) => (vals[j] == null ? null : { time: t, value: vals[j] })).filter(Boolean));
+    lines.push([s, i]);
+  });
+  chart.timeScale().fitContent();
+  const onTema = () => {
+    if (!box.isConnected || pfChart !== chart) { window.removeEventListener("tema", onTema); return; }
+    chart.applyOptions(themeOpts());
+    lines.forEach(([s, i]) => s.applyOptions({ color: seriesColor(i) }));
+  };
+  window.addEventListener("tema", onTema);
+  const legend = PF_SERIES.filter(([k]) => d.series[k]).map(([, l], i) => `<span class="pflg"><span class="sw" aria-hidden="true" style="border-top:${i === 0 ? 3 : 2}px ${seriesDashed(i) ? "dashed" : "solid"} ${PALETTE[i]}"></span>${l}</span>`).join("");
+  $("#pfph").innerHTML = `<div class="pflgs">${legend}${d.missing && d.missing.length ? `<span class="sub">Geçmişi alınamayan: ${d.missing.map(esc).join(", ")}</span>` : ""}</div><div id="pfht"></div>`;
+  const dec = (r, v) => (r.type === "fund" || (v != null && v < 10) ? 4 : 2);
+  sortableTable($("#pfht"), [
+    { key: "symbol", label: "Varlık", fmt: (v, r) => `<span class="sym">${esc(v)}</span>${r.type === "fund" ? ' <span class="sub">fon</span>' : ""}` },
+    { key: "weight", label: "Ağırlık", fmt: (v) => (v == null ? "—" : "%" + fmt(v, 1)), dim: true },
+    { key: "start", label: "Dönem başı", fmt: (v, r) => fmt(v, dec(r, v)), dim: true },
+    { key: "end", label: "Son", fmt: (v, r) => fmt(v, dec(r, v)) },
+    { key: "ret", label: "Getiri", fmt: (v) => (v == null ? "—" : pct(v, 1)), color: true },
+    { key: "pl", label: "Katkı", fmt: (v) => (v == null ? "—" : sgn(v, 0) + " ₺"), color: true },
+    { key: "div", label: "12 ay temettü", fmt: (v) => (v ? fmt(v, 0) + " ₺" : "—"), dim: true },
+  ], d.holdings.map((h) => ({ ...h, div: dv && dv.by ? dv.by[h.symbol] : null })), { sortKey: "pl" });
 }

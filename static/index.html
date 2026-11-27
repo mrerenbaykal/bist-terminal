@@ -516,7 +516,13 @@ function viewPortfolio() {
             <div class="sub" style="line-height:1.5">Aynı varlığı tekrar eklersen ortalama maliyet kendiliğinden hesaplanır. Fon fiyatları TEFAS'tan günde bir güncellenir. Veriler bu bilgisayardaki veriler.json dosyasında saklanır.</div>
           </form></section>
       </div>
-    </div>`;
+    </div>
+    <section class="pn pfperf" aria-labelledby="pfpt"><div class="ph"><h2 class="h2" id="pfpt">PERFORMANS</h2>
+      <span class="sub">Bugünkü pozisyonlar dönem başından beri tutulsaydı · BIST 100, dolar ve enflasyonla karşılaştırma</span><span class="fl"></span>
+      <div class="seg sm" role="group" aria-label="Performans dönemi" id="pfper"></div></div>
+      <div class="pfpk" id="pfpk"></div>
+      <div class="chart pfpc" id="pfpc"><div class="empty">yükleniyor…</div></div>
+      <div id="pfph"></div></section>`;
   const setType = (t) => {
     current.pfType = t;
     const [sl, ql, price] = PF_TYPES[t];
@@ -536,6 +542,7 @@ function viewPortfolio() {
     run(t === "SAT" ? `SAT ${sym} ${q}`.trim() : `${t} ${sym} ${q} ${c}`);
   };
   renderPortfolio();
+  renderPerf();
 }
 async function renderPortfolio() {
   const pf = state.portfolio;

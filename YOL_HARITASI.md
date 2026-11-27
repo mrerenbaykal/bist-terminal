@@ -1,0 +1,43 @@
+# Yol haritası
+
+## Tamamlandı, yayın bekliyor (v1.1.0)
+- KAP bildirim alarmı (izleme listesi + portföy, 5 dakikada bir, Mac/Windows bildirimi)
+- Portföy performansı (BIST 100, USD/TRY, TÜFE karşılaştırması, pozisyon katkısı, 12 ay temettü)
+- Makro: enflasyon grafiği ve "Yıllık TÜFE · Ay" etiketi düzeltmesi
+- Apple / Windows imzalama altyapısı (IMZALAMA.md)
+
+## Sıradaki adaylar
+
+### Hızlı kazançlar (birkaç saat)
+1. **Telegram alarmı**: fiyat ve KAP alarmları telefona da gelsin. Bot jetonu Yardım sayfasından girilir.
+2. **İşlem geçmişi**: AL/SAT tarihleriyle kaydedilsin; gerçek portföy geçmişi, gerçekleşen kâr/zarar, vergi dökümü.
+3. **Excel içe/dışa aktarma**: portföy, izleme listesi ve tarama sonuçları .xlsx olarak.
+4. **Birden çok izleme listesi**: "Bankalar", "Temettü", "Takip" gibi sekmeler.
+5. **Klavye kısayolları**: 1–9 ile sayfalar, ←/→ ile izleme listesinde hisse gezme, `?` ile kısayol listesi.
+6. **Başlangıç sayfası seçimi** ve **pencere boyutunu hatırlama**.
+
+### Analiz
+7. **Basit geriye dönük test**: RSI / SMA kesişimi / MACD kurallarını bir hissede 1–5 yılda dene,
+   al-tut ve BIST 100 ile karşılaştır, işlem listesi ve en büyük düşüş.
+8. **Temettü takvimi**: portföy ve izleme listesindeki şirketlerin yaklaşan temettü ve genel kurul tarihleri.
+9. **Bilanço karşılaştırma**: 2–4 şirketin oranlarını (F/K, PD/DD, ROE, borç/özsermaye, marj) yan yana.
+10. **Sektör ısı haritası detayı**: sektöre tıklayınca üyelerin ısı haritası ve sektör ortalamasına göre değerleme.
+11. **Takas / yabancı oranı değişimi**: yabancı payının haftalık değişimi en çok artan/azalan hisseler.
+12. **Korelasyon matrisi**: portföydeki varlıkların birbirleriyle ve BIST 100 ile ilişkisi, çeşitlendirme puanı.
+
+### Uygulama deneyimi
+13. **Menü çubuğu / tepsi simgesi**: pencere kapalıyken alarmlar çalışmaya devam etsin, simgede BIST 100 değişimi.
+14. **Otomatik güncelleme**: şerit yerine tek tıkla indirip kurma (Mac'te Sparkle benzeri, Windows'ta yeniden başlat).
+15. **Veri yedekleme**: veriler.json ve alarmlar.json'u tek tıkla dışa aktar / içe al (bilgisayar değiştirirken).
+16. **Intel Mac desteği**: universal2 derleme (Python ve tüm kütüphanelerin universal sürümleri gerekir).
+17. **Çoklu grafik düzeni**: 2x2 grafik ızgarası, farklı hisseler veya zaman dilimleri yan yana.
+
+### İsteğe bağlı, maliyetli
+18. **Yapay zekâ özeti**: KAP bildirimi ve bilançoyu tek paragrafta özetleme. Her kullanıcının kendi API
+    anahtarı gerekir; kapalı gelir.
+19. **Gerçek zamanlı veri**: lisanslı veri sağlayıcısı (ücretli); şu an fiyatlar ~15 dk gecikmeli.
+
+## Bilinen eksikler
+- Windows sürümü gerçek bir Windows bilgisayarda henüz denenmedi (exe derleniyor).
+- GitHub'ın derlediği Mac zip'i (137 MB) yerel derlemeden (56 MB) büyük; nedeni incelenmeli.
+- doviz.com yedek tahvil kaynağı çalışmıyor (asıl kaynak TradingView çalışıyor).

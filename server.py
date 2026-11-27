@@ -52,7 +52,8 @@ from contextlib import asynccontextmanager
 
 @asynccontextmanager
 async def lifespan(_app):
-    threading.Thread(target=alert_loop, daemon=True).start()
+    threading.Thread(target=alert_loop, daemon=True, name="alarm").start()
+    threading.Thread(target=kap_loop, daemon=True, name="kap").start()
     yield
 
 
@@ -128,7 +129,7 @@ def overview():
         "inflation": {
             "yearly": num(inf.get("yearly_inflation")),
             "monthly": num(inf.get("monthly_inflation")),
-            "period": inf.get("year_month") or inf.get("date"),
+            "period": _ym(inf.get("year_month")) if inf.get("year_month") else str(inf.get("date") or "")[:7],
         } if inf else None,
         "updated": time.strftime("%H:%M:%S"),
     }
@@ -776,11 +777,31 @@ def quote_for(kind: str, symbol: str) -> dict[str, Any]:
     return stock_quote(symbol)
 
 
+# Windows bildirimi: PowerShell üzerinden. Metinler ortam değişkeniyle geçer (komut içine yazılmaz).
+_WIN_TOAST = (
+    "[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]>$null;"
+    "$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+    "$x=$t.GetElementsByTagName('text');$x.Item(0).AppendChild($t.CreateTextNode($env:BT_BASLIK))>$null;"
+    "$x.Item(1).AppendChild($t.CreateTextNode($env:BT_METIN))>$null;"
+    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+    "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')"
+    ".Show([Windows.UI.Notifications.ToastNotification]::new($t))"
+)
+
+
 def desktop_notify(title: str, text: str) -> None:
+    """Sistem bildirimi. Metin dış kaynaktan (KAP) gelebileceği için komuta gömülmez, argüman olarak verilir."""
     try:
-        if platform.system() == "Darwin":
-            script = f'display notification "{text.replace(chr(34), "")}" with title "{title}" sound name "Glass"'
-            subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        system = platform.system()
+        if system == "Darwin":
+            script = 'on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"\nend run'
+            subprocess.Popen(["osascript", "-e", script, title, text[:240]],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif system == "Windows":
+            env = {**os.environ, "BT_BASLIK": title, "BT_METIN": text[:240]}
+            subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _WIN_TOAST], env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception:
         pass
 
@@ -825,6 +846,119 @@ def alert_loop():
         except Exception as e:
             note_error("Alarm kontrolü", e)
         time.sleep(60)
+
+
+# ==========================================================================
+# KAP bildirim alarmı: izleme listesi ve portföydeki hisselere yeni bildirim düşünce haber verir
+# ==========================================================================
+KAP_INTERVAL = 300  # saniye
+KAP_MAX_SYMBOLS = 60
+
+
+def kap_symbols() -> list[str]:
+    st = get_state()
+    syms = list(st.get("watchlist") or [])
+    syms += [p["symbol"] for p in st.get("portfolio") or [] if (p.get("type") or "stock") == "stock" and p.get("symbol")]
+    return list(dict.fromkeys(s.upper() for s in syms))[:KAP_MAX_SYMBOLS]
+
+
+def kap_news(symbol: str) -> list[dict[str, str]]:
+    news = bp.Ticker(symbol).news
+    out = []
+    if news is not None and not news.empty:
+        for _, row in news.head(10).iterrows():
+            url = str(row.get("URL", "") or "")
+            title = str(row.get("Title", "") or "")
+            if url or title:
+                out.append({"date": str(row.get("Date", "")), "title": title, "url": url})
+    return out
+
+
+def check_kap() -> int:
+    """Yeni KAP bildirimlerini bulur. Bir hisse ilk kez izlenirken eski bildirimler yeni sayılmaz."""
+    with _alert_lock:
+        cfg = load_alerts().get("kap") or {}
+    if not cfg.get("enabled", True):
+        return 0
+    syms = kap_symbols()
+    if not syms:
+        return 0
+    fetched: dict[str, list[dict[str, str]]] = {}
+
+    def fetch(sym):
+        try:
+            fetched[sym] = kap_news(sym)
+        except Exception as e:
+            note_error("KAP bildirim alarmı", e)
+
+    list(pool.map(fetch, syms))
+    fired = 0
+    with _alert_lock:  # ağdan dönünce dosyayı yeniden oku: arada başka bir değişiklik olmuş olabilir
+        data = load_alerts()
+        kap = data.setdefault("kap", {"enabled": True})
+        seen: dict[str, list[str]] = kap.setdefault("seen", {})
+        items: list[dict[str, Any]] = kap.setdefault("items", [])
+        for sym, news in fetched.items():
+            keys = [n["url"] or n["title"] for n in news]
+            if sym not in seen:  # ilk kez: mevcutları yalnızca kaydet
+                seen[sym] = keys[:50]
+                continue
+            old = set(seen[sym])
+            for n in reversed(news):  # eskiden yeniye
+                k = n["url"] or n["title"]
+                if k in old:
+                    continue
+                item = {"id": uuid.uuid4().hex[:8], "symbol": sym, "title": n["title"], "url": n["url"],
+                        "date": n["date"], "time": time.time()}
+                items.insert(0, item)
+                text = f"KAP · {sym}: {n['title']}"
+                data["events"] = ([{"id": item["id"], "kind": "kap", "symbol": sym, "url": n["url"],
+                                    "time": item["time"], "text": text}] + data.get("events", []))[:50]
+                desktop_notify(f"KAP · {sym}", n["title"])
+                fired += 1
+            seen[sym] = list(dict.fromkeys(keys + seen[sym]))[:50]
+        kap["items"] = items[:100]
+        kap["last_check"] = time.time()
+        save_alerts(data)
+    return fired
+
+
+def kap_loop():
+    time.sleep(20)  # açılışta ekranlar önce yüklensin
+    while True:
+        try:
+            check_kap()
+        except Exception as e:
+            note_error("KAP bildirim alarmı", e)
+        time.sleep(KAP_INTERVAL)
+
+
+class KapSettings(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/kap")
+def get_kap():
+    with _alert_lock:
+        kap = load_alerts().get("kap") or {}
+    return {"enabled": kap.get("enabled", True), "items": kap.get("items", [])[:50], "symbols": kap_symbols(),
+            "last_check": kap.get("last_check"), "interval": KAP_INTERVAL}
+
+
+@app.post("/api/kap")
+def set_kap(cfg: KapSettings):
+    with _alert_lock:
+        data = load_alerts()
+        data.setdefault("kap", {})["enabled"] = cfg.enabled
+        save_alerts(data)
+    if cfg.enabled:
+        pool.submit(check_kap)
+    return {"ok": True}
+
+
+@app.post("/api/kap/check")
+def kap_check_now():
+    return {"new": check_kap()}
 
 
 class AlertIn(BaseModel):
@@ -1026,15 +1160,24 @@ def fx_all():
     return list(pool.map(fx_quote, [a[0] for a in ASSETS]))
 
 
+def _ym(v: Any) -> str:
+    """'10-2026' -> '2026-10'"""
+    m = re.match(r"^(\d{1,2})-(\d{4})$", str(v or ""))
+    return f"{m.group(2)}-{int(m.group(1)):02d}" if m else str(v)
+
+
 @app.get("/api/macro")
 def macro():
     def load():
         out: dict[str, Any] = {}
         inf = safe(lambda: bp.Inflation().tufe(limit=36))
         if inf is not None and not inf.empty:
-            rows = inf.sort_values("YearMonth") if "YearMonth" in inf.columns else inf
-            out["inflation"] = [{"t": str(r.get("YearMonth")), "v": num(r.get("YearlyInflation")), "m": num(r.get("MonthlyInflation"))}
-                                for _, r in rows.iterrows()]
+            # YearMonth "10-2026" biçiminde gelir; metin olarak sıralamak ayları karıştırıyordu.
+            # Tarih sırasına göre diz, arayüzün beklediği "2026-10" biçimine çevir.
+            rows = inf.sort_index()
+            out["inflation"] = [{"t": ts_str(i)[:7] if hasattr(i, "isoformat") else _ym(r.get("YearMonth")),
+                                 "v": num(r.get("YearlyInflation")), "m": num(r.get("MonthlyInflation"))}
+                                for i, r in rows.iterrows()]
         pr = safe(policy_history)
         if pr is not None and len(pr):
             pr = pr[pr.index >= pr.index.max() - pd.DateOffset(years=5)]
@@ -1070,6 +1213,112 @@ def get_state():
 def put_state(state: State):
     write_json(STATE_FILE, state.model_dump())
     return {"ok": True}
+
+
+# ==========================================================================
+# Portföy performansı: bugünkü pozisyonlar dönem başından beri tutulsaydı
+# (işlem tarihleri kaydedilmediği için geriye dönük hesap)
+# ==========================================================================
+PF_PERIODS = ("1mo", "3mo", "6mo", "1y")
+
+
+def _daily(pts: list[dict[str, Any]]) -> dict[str, float]:
+    """[{t, v}] -> {YYYY-MM-DD: değer} (gün başına son değer)"""
+    out: dict[str, float] = {}
+    for p in pts or []:
+        v = num(p.get("v"))
+        if v is not None:
+            out[str(p.get("t"))[:10]] = v
+    return out
+
+
+def _ffill(series: dict[str, float], days: list[str]) -> list[float | None]:
+    """Takvimdeki her gün için o güne kadarki son değer (fonlar ve tatiller için)."""
+    keys, out, j, last = sorted(series), [], 0, None
+    for d in days:
+        while j < len(keys) and keys[j] <= d:
+            last = series[keys[j]]
+            j += 1
+        out.append(last)
+    return out
+
+
+def _inflation_index(days: list[str]) -> list[float] | None:
+    """Dönem başından itibaren birikimli aylık TÜFE (%). Açıklanmamış aylar düz kalır."""
+    monthly = {x["t"][:7]: x["m"] for x in (safe(macro, {}) or {}).get("inflation", []) if x.get("m") is not None}
+    if not monthly or not days:
+        return None
+    start_m, out, f, done = days[0][:7], [], 1.0, set()
+    for d in days:
+        for m in sorted(k for k in monthly if start_m < k <= d[:7] and k not in done):
+            f *= 1 + monthly[m] / 100
+            done.add(m)
+        out.append((f - 1) * 100)
+    return out
+
+
+@app.get("/api/portfolio/history")
+def portfolio_history(period: str = "1y"):
+    if period not in PF_PERIODS:
+        raise HTTPException(400, "Geçersiz dönem")
+    pf = [p for p in get_state().get("portfolio") or [] if p.get("symbol") and num(p.get("qty"))]
+    if not pf:
+        return {"days": [], "series": {}, "holdings": [], "dividends": None}
+
+    def hist(p):
+        sym, fund = p["symbol"].upper(), (p.get("type") or "stock") == "fund"
+        try:
+            if fund:
+                return _daily(cached(f"h:fund:{sym}:{period}", 900, lambda: fund_history(sym, period)))
+            return _daily(history("stock", sym, period))
+        except Exception as e:
+            note_error("Portföy geçmişi", e)
+            return {}
+
+    def divs(p):  # son 12 ayda hisse başı brüt temettü x bugünkü adet
+        if (p.get("type") or "stock") == "fund":
+            return None
+        cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - 365 * 86400))
+        rows = (safe(lambda: dividends(p["symbol"].upper()), {}) or {}).get("dividends", [])
+        per_share = sum(r["amount"] or 0 for r in rows if str(r.get("date") or "")[:10] >= cutoff)
+        return per_share * num(p["qty"])
+
+    h_jobs = [pool.submit(hist, p) for p in pf]
+    d_jobs = [pool.submit(divs, p) for p in pf]
+    xu_job = pool.submit(lambda: _daily(history("index", "XU100", period)))
+    usd_job = pool.submit(lambda: _daily(history("fx", "USD", period)))
+    hists = [j.result() for j in h_jobs]
+
+    have = [(p, h) for p, h in zip(pf, hists) if len(h) >= 2]
+    missing = [p["symbol"] for p, h in zip(pf, hists) if len(h) < 2]
+    if not have:
+        return {"days": [], "series": {}, "holdings": [], "missing": missing, "dividends": None}
+    # Ortak başlangıç: her pozisyonun fiyatı olan ilk gün (yeni halka arzlar dönemi kısaltır)
+    start = max(min(h) for _, h in have)
+    days = sorted({d for _, h in have for d in h if d >= start})
+    cols = [_ffill(h, days) for _, h in have]
+    value = [sum(num(p["qty"]) * (c[i] or 0) for (p, _), c in zip(have, cols)) for i in range(len(days))]
+
+    def norm(vals):
+        base = next((v for v in vals if v), None)
+        return [((v / base - 1) * 100) if v and base else None for v in vals]
+
+    series = {"portfolio": norm(value), "xu100": norm(_ffill(xu_job.result(), days)), "usd": norm(_ffill(usd_job.result(), days))}
+    infl = _inflation_index(days)
+    if infl:
+        series["inflation"] = infl
+    holdings = []
+    for (p, _), c in zip(have, cols):
+        q, s0, s1 = num(p["qty"]), c[0], c[-1]
+        holdings.append({"symbol": p["symbol"], "type": p.get("type") or "stock", "start": s0, "end": s1,
+                         "ret": (s1 / s0 - 1) * 100 if s0 and s1 else None,
+                         "pl": q * (s1 - s0) if s0 is not None and s1 is not None else None,
+                         "weight": q * s1 / value[-1] * 100 if s1 and value[-1] else None})
+    div_vals = [j.result() for j in d_jobs]
+    div_total = sum(v for v in div_vals if v)
+    return {"days": days, "series": series, "value_start": value[0], "value_end": value[-1], "holdings": holdings,
+            "missing": missing, "dividends": {"total": div_total, "yield": div_total / value[-1] * 100 if value[-1] else None,
+                                              "by": {p["symbol"]: v for p, v in zip(pf, div_vals) if v}}}
 
 
 @app.post("/api/refresh")

@@ -639,3 +639,21 @@ main { padding: 12px; }
 .guncel .fl { flex: 1; }
 .guncel .btn, .guncel .btn2 { height: 28px; padding: 0 14px; display: inline-flex; align-items: center; text-decoration: none; }
 .surum { color: var(--text3); font: 11px var(--font-num); text-align: center; padding: 0 0 14px; }
+
+/* KAP bildirim alarmı */
+.kapa li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 14px; }
+.kapa a { min-height: 0; }
+.kapa .sym { flex: 0 0 64px; display: inline; }
+.kapa .kt { display: block; }
+.kapf { padding: 10px 14px; border-top: 1px solid var(--grid); line-height: 1.6; }
+
+/* Portföy performansı */
+.pfperf { margin-top: 12px; }
+.pfpk { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-bottom: 1px solid var(--line); }
+.pfkp { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-right: 1px solid var(--grid); }
+.pfkp:last-child { border-right: 0; }
+.pfkp .pv { font-size: 17px; font-weight: 600; }
+.chart.pfpc { height: 320px; padding: 10px 0 0 14px; }
+.pflgs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text2); }
+.pflg { display: inline-flex; align-items: center; gap: 7px; }
+.pflg .sw { display: inline-block; width: 18px; }

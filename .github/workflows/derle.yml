@@ -35,10 +35,38 @@ jobs:
         run: python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
       - name: Derle (macOS)
         if: runner.os == 'macOS'
+        env:
+          # Apple Developer hesabı açılınca GitHub > Settings > Secrets'a eklenir (IMZALAMA.md).
+          # Eklenmezse uygulama eskisi gibi geçici imzayla derlenir.
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
-          codesign --force --deep --sign - "dist/BIST Terminal.app"
-          ditto -c -k --sequesterRsrc --keepParent "dist/BIST Terminal.app" dist/BIST-Terminal-mac.zip
+          APP="dist/BIST Terminal.app"
+          xattr -cr "$APP"
+          if [ -n "$MAC_CERT_P12" ]; then
+            KC=$RUNNER_TEMP/imza.keychain-db
+            echo "$MAC_CERT_P12" | base64 --decode > $RUNNER_TEMP/sertifika.p12
+            security create-keychain -p gecici "$KC"
+            security set-keychain-settings -lut 21600 "$KC"
+            security unlock-keychain -p gecici "$KC"
+            security import $RUNNER_TEMP/sertifika.p12 -P "$MAC_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+            security set-key-partition-list -S apple-tool:,apple: -k gecici "$KC"
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            find "$APP/Contents" -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x \) -print0 |
+              xargs -0 codesign --force --timestamp --options runtime --entitlements paketleme/entitlements.plist --sign "$APPLE_SIGN_ID" || true
+            codesign --force --timestamp --options runtime --entitlements paketleme/entitlements.plist --sign "$APPLE_SIGN_ID" "$APP"
+            ditto -c -k --norsrc --keepParent "$APP" noter.zip
+            xcrun notarytool submit noter.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$APP"
+          else
+            codesign --force --deep --sign - "$APP"
+          fi
+          ditto -c -k --norsrc --keepParent "$APP" dist/BIST-Terminal-mac.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.ad }}
