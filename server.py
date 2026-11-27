@@ -11,10 +11,12 @@ import json
 import numbers
 import os
 import platform
+import re
 import socket
 import subprocess
 import threading
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
@@ -33,7 +35,7 @@ from core import (
     ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
 )
 
-from paths import DATA_DIR, STATIC_DIR
+from paths import APP_VERSION, DATA_DIR, STATIC_DIR, UPDATE_REPO
 
 STATE_FILE = DATA_DIR / "veriler.json"
 ALERT_FILE = DATA_DIR / "alarmlar.json"
@@ -156,6 +158,38 @@ def names(symbols: str = Query("")):
     if not m:  # liste alınamadıysa boş ad döndürme; tarayıcı boş adı kalıcı olarak saklardı
         raise HTTPException(503, "Şirket listesi alınamadı")
     return {s: m.get(s, "") for s in (x.strip().upper() for x in symbols.split(",")) if s}
+
+
+def _ver(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
+
+
+@app.get("/api/update")
+def update_check():
+    """GitHub'daki son sürümü bu sürümle karşılaştırır (6 saatte bir sorulur)."""
+    out: dict[str, Any] = {"current": APP_VERSION, "available": False}
+    if not UPDATE_REPO:
+        return out
+
+    def load():
+        req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "bist-terminal"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            d = json.load(r)
+        return {"latest": str(d.get("tag_name", "")).lstrip("vV"), "page": d.get("html_url"),
+                "notes": (d.get("body") or "").strip()[:800],
+                "assets": {a["name"]: a["browser_download_url"] for a in d.get("assets", [])}}
+
+    try:
+        info = cached("update", 6 * 3600, load)
+    except Exception as e:  # internet yoksa ya da henüz sürüm yoksa sessizce geç
+        note_error("Güncelleme kontrolü", e)
+        return out
+    # Bu bilgisayara uygun dosya: Mac için zip, Windows için exe; yoksa sürüm sayfası
+    want = ".exe" if platform.system() == "Windows" else "mac.zip"
+    url = next((u for n, u in info["assets"].items() if n.lower().endswith(want)), None) or info["page"]
+    return {**out, "available": _ver(info["latest"]) > _ver(APP_VERSION), "latest": info["latest"],
+            "url": url, "page": info["page"], "notes": info["notes"]}
 
 
 @app.get("/api/ping")

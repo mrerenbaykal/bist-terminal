@@ -69,9 +69,11 @@ function renkA(ad, a) {
   </nav>
   <div class="strip" id="strip"></div>
 </header>
+<div class="guncel" id="guncel" role="status" hidden></div>
 <main id="view"></main>
 <footer>Fiyatlar yaklaşık 15 dakika gecikmelidir · Kaynaklar: Borsa İstanbul, KAP, TCMB, TEFAS, İş Yatırım, Yahoo Finance, TradingView, doviz.com, hedeffiyat.com.tr · Grafikler: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts</a> · Yatırım tavsiyesi değildir.</footer>
 <div class="toast" id="toast"></div>
+<div class="surum" id="surum"></div>
 
 <script src="/static/lwc.js"></script>
 <script src="/static/chart.js"></script>
@@ -1216,6 +1218,26 @@ document.addEventListener("keydown", (e) => {
 });
 $("#nav").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b) go(b.dataset.v); };
 
+// ---------------------------------------------------------------- güncelleme bildirimi
+async function checkUpdate() {
+  let u;
+  try { u = await api("/api/update"); } catch { return; }
+  $("#surum").textContent = "Sürüm " + u.current;
+  let skip = "";
+  try { skip = localStorage.getItem("bist-guncelleme-gec") || ""; } catch {}
+  if (!u.available || skip === u.latest) return;
+  const bar = $("#guncel");
+  bar.innerHTML = `<span class="gi" aria-hidden="true">↑</span>
+    <span><b>Yeni sürüm hazır: ${esc(u.latest)}</b> <span class="sub">(şu anki ${esc(u.current)})</span></span>
+    ${u.notes ? `<span class="gn" title="${esc(u.notes)}">${esc(u.notes.split("\n")[0].replace(/^[#*\-\s]+/, "").slice(0, 90))}</span>` : ""}
+    <span class="fl"></span>
+    <a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener">İndir</a>
+    <a class="lnk" href="${esc(u.page)}" target="_blank" rel="noopener">Neler yeni?</a>
+    <button type="button" class="btn2" id="gsonra">Sonra</button>`;
+  bar.hidden = false;
+  $("#gsonra").onclick = () => { bar.hidden = true; try { localStorage.setItem("bist-guncelleme-gec", u.latest); } catch {} };
+}
+
 // ---------------------------------------------------------------- başlangıç
 (async function start() {
   try { state = await api("/api/state"); } catch {}
@@ -1225,6 +1247,7 @@ $("#nav").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b
   if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
   else go(["portfoy", "kur", "makro", "yardim", "piyasa", "tarama", "alarmlar", "fonlar", "takvim"].includes(h) ? h : "ana");
   pollAlertEvents(true);
+  setTimeout(checkUpdate, 4000); // açılışı yavaşlatmasın
   // Tarayıcının geri/ileri düğmeleri ve adres çubuğu
   window.addEventListener("hashchange", () => {
     const h = decodeURIComponent(location.hash.slice(1));

@@ -15,6 +15,8 @@ from pathlib import Path
 
 APP_NAME = "BIST Terminal"
 APP_VERSION = "1.0.0"
+# Yeni sürümlerin yayınlandığı GitHub deposu ("kullanici/depo"). Boşsa güncelleme kontrolü yapılmaz.
+UPDATE_REPO = os.environ.get("BIST_UPDATE_REPO", "mrerenbaykal/bist-terminal")
 FROZEN = bool(getattr(sys, "frozen", False))
 
 # Uygulama dosyaları (static/ vb.): PyInstaller bunları sys._MEIPASS altına açar
