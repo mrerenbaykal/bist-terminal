@@ -101,7 +101,8 @@ const nameCache = (() => { try { return JSON.parse(localStorage.getItem("bist-ad
 async function loadNames(syms) {
   const miss = [...new Set(syms)].filter((s) => !(s in nameCache)).slice(0, 30);
   if (!miss.length) return;
-  await Promise.all(miss.map((s) => api("/api/search?q=" + encodeURIComponent(s)).then((r) => { if (r.length) { const h = r.find((c) => c.ticker === s); nameCache[s] = h ? h.name : ""; } }).catch(() => {})));
+  // Tek istekte tüm adlar (eskiden her sembol için ayrı /api/search isteği gidiyordu)
+  try { Object.assign(nameCache, await api("/api/names?symbols=" + encodeURIComponent(miss.join(",")))); } catch { return; }
   try { localStorage.setItem("bist-adlar", JSON.stringify(nameCache)); } catch {}
 }
 const AD_BUYUK = new Set(["BBVA", "GYO", "BİM", "TAV", "HSBC", "ING", "QNB", "TSKB", "TEB", "ICBC", "GSD", "YKB", "AG", "AŞ"]);
@@ -118,8 +119,13 @@ function shortName(n, keepSuffix) {
 const fxDec = (x) => (x.unit === "₺" && x.last != null && x.last < 100 ? 4 : 2);
 const fxVal = (x) => (x.last == null ? "—" : fmt(x.last, fxDec(x)) + (x.unit === "₺" ? " ₺" : x.unit === "$" ? " $" : ""));
 const norm = (s) => s.toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/Ş/g, "S").replace(/Ğ/g, "G").replace(/Ü/g, "U").replace(/Ö/g, "O").replace(/Ç/g, "C");
-async function api(path, opts) {
-  const r = await fetch(path, opts);
+async function api(path, opts = {}) {
+  // Yanıt vermeyen bir kaynak ekranı süresiz bekletmesin
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+  let r;
+  try { r = await fetch(path, { ...opts, signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "Zaman aşımı" : "Bağlantı hatası"); }
+  finally { clearTimeout(timer); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
 }
@@ -1227,12 +1233,17 @@ $("#nav").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b
     if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
     else if (["ana", "portfoy", "kur", "makro", "yardim", "piyasa", "tarama", "alarmlar", "fonlar", "takvim"].includes(h)) go(h);
   });
-  setInterval(() => {
+  // Dakikalık yenileme; pencere gizli/simge durumundayken boşuna istek atılmaz, geri gelince hemen yenilenir
+  let lastTick = Date.now();
+  const tick = () => {
+    lastTick = Date.now();
     loadStrip();
     pollAlertEvents(false);
     if (current.view === "ana") renderWatchlist();
     if (current.view === "portfoy") renderPortfolio();
-  }, 60000);
+  };
+  setInterval(() => { if (!document.hidden) tick(); }, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastTick > 60000) tick(); });
 })();
 </script>
 </body>

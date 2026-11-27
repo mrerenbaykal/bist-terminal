@@ -251,9 +251,15 @@ async function screenFundamental(el) {
     const cols = ["symbol", "name", ...lastRes.columns.map((c) => c.key)], head = ["Sembol", "Şirket", ...lastRes.columns.map((c) => c.label)];
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = "﻿" + [head.map(q).join(";"), ...lastRes.rows.map((r) => cols.map((k) => (typeof r[k] === "number" ? String(r[k]).replace(".", ",") : q(r[k]))).join(";"))].join("\n");
+    const fname = `tarama-${new Date().toISOString().slice(0, 10)}.csv`;
+    // Masaüstü uygulamasında sistemin "Kaydet" penceresi açılır; tarayıcıda normal indirme
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.save_file) {
+      window.pywebview.api.save_file(fname, csv).then((ok) => ok && toast("Kaydedildi: " + ok)).catch(() => toast("Dosya kaydedilemedi"));
+      return;
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `tarama-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = fname;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };

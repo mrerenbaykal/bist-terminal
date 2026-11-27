@@ -1,13 +1,17 @@
 """BIST Terminal - kişisel, gecikmeli veriyle çalışan Borsa İstanbul paneli.
 
-Çalıştırma: python server.py  ->  http://127.0.0.1:8765
+Çalıştırma:
+  python server.py   -> tarayıcıda http://127.0.0.1:8765
+  python app.py      -> masaüstü uygulaması penceresinde
 Veri kaynakları için core.py dosyasının başındaki listeye bakın.
 """
 
 import core  # noqa: F401  (sertifika ayarı her şeyden önce yapılsın)
 import json
 import numbers
+import os
 import platform
+import socket
 import subprocess
 import threading
 import time
@@ -23,15 +27,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core import (
-    ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_name,
+    ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_map, company_name,
     companies_list, errors, fx_history, fx_quote, index_members, index_quote, inflation_latest,
     note_error, num, ohlc, policy_history, policy_rate, pool, price_df, safe, series, stock_quote,
     ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
 )
 
-ROOT = Path(__file__).resolve().parent
-STATE_FILE = ROOT / "veriler.json"
-ALERT_FILE = ROOT / "alarmlar.json"
+from paths import DATA_DIR, STATIC_DIR
+
+STATE_FILE = DATA_DIR / "veriler.json"
+ALERT_FILE = DATA_DIR / "alarmlar.json"
+DEFAULT_PORT = 8765
 DEFAULT_STATE = {
     "watchlist": ["THYAO", "ASELS", "GARAN", "BIMAS", "EREGL", "TUPRS"],
     "portfolio": [],
@@ -77,6 +83,13 @@ def records(df: Any, limit: int | None = None) -> list[dict[str, Any]]:
                 rec[str(k)] = str(v)
         out.append(rec)
     return out
+
+
+def write_json(path: Path, data: Any) -> None:
+    """Önce geçici dosyaya yazar, sonra yerine koyar: yazma sırasında kapanırsa dosya bozulmaz."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def tr_num(v: Any) -> float | None:
@@ -136,6 +149,20 @@ def search(q: str = ""):
     return (starts + inside)[:12]
 
 
+@app.get("/api/names")
+def names(symbols: str = Query("")):
+    """Birden çok sembolün şirket adı tek istekte: {sembol: ad}"""
+    m = safe(company_map, {}) or {}
+    if not m:  # liste alınamadıysa boş ad döndürme; tarayıcı boş adı kalıcı olarak saklardı
+        raise HTTPException(503, "Şirket listesi alınamadı")
+    return {s: m.get(s, "") for s in (x.strip().upper() for x in symbols.split(",")) if s}
+
+
+@app.get("/api/ping")
+def ping():
+    return {"app": "bist-terminal"}
+
+
 # ==========================================================================
 # Hisse sayfası
 # ==========================================================================
@@ -145,28 +172,49 @@ def stock(symbol: str):
 
     def load():
         t = bp.Ticker(symbol)
-        quote = stock_quote(symbol)
-        fi = {}
-        try:
-            fi = t.fast_info.todict() or {}
-        except Exception as e:
-            note_error("İş Yatırım oranlar", e)
-        kap = []
-        try:
-            news = t.news
-            if news is not None and not news.empty:
-                for _, row in news.head(15).iterrows():
-                    kap.append({"date": str(row.get("Date", "")), "title": str(row.get("Title", "")), "url": str(row.get("URL", ""))})
-        except Exception as e:
-            note_error("KAP bildirimler", e)
-        expected = []
-        try:
-            for r in records(t.calendar, 8):
-                expected.append({"start": r.get("StartDate"), "end": r.get("EndDate"), "subject": r.get("Subject"),
-                                 "period": r.get("Period"), "year": r.get("Year")})
-        except Exception as e:
-            note_error("KAP beklenen bildirimler", e)
-        name = company_name(symbol)
+
+        def get_fi():
+            # borsapy'nin fast_info'su fiyatı ve 1 yıllık geçmişi de sırayla yeniden çekiyor (~10 sn).
+            # Onları zaten ayrıca çektiğimiz için yalnızca İş Yatırım şirket kartı oranlarını alıyoruz (~1 sn).
+            try:
+                m = t._get_isyatirim().get_company_metrics(symbol) or {}
+                return {k: m.get(k) for k in ("market_cap", "pe_ratio", "pb_ratio", "free_float", "foreign_ratio")}
+            except AttributeError:  # kütüphane iç yapısı değişirse eski yola dön
+                return safe(lambda: t.fast_info.todict(), {}) or {}
+            except Exception as e:
+                note_error("İş Yatırım oranlar", e)
+                return {}
+
+        def get_kap():
+            kap = []
+            try:
+                news = t.news
+                if news is not None and not news.empty:
+                    for _, row in news.head(15).iterrows():
+                        kap.append({"date": str(row.get("Date", "")), "title": str(row.get("Title", "")), "url": str(row.get("URL", ""))})
+            except Exception as e:
+                note_error("KAP bildirimler", e)
+            return kap
+
+        def get_expected():
+            expected = []
+            try:
+                for r in records(t.calendar, 8):
+                    expected.append({"start": r.get("StartDate"), "end": r.get("EndDate"), "subject": r.get("Subject"),
+                                     "period": r.get("Period"), "year": r.get("Year")})
+            except Exception as e:
+                note_error("KAP beklenen bildirimler", e)
+            return expected
+
+        def get_close():
+            df = safe(lambda: price_df("stock", symbol, "1y", "1d"))
+            return df.dropna(subset=["Close"]) if df is not None and "Close" in df.columns else None
+
+        # Kaynaklar birbirinden bağımsız: sırayla değil aynı anda çekilir (~11 sn -> ~3 sn)
+        jobs = {"quote": pool.submit(stock_quote, symbol), "fi": pool.submit(get_fi), "kap": pool.submit(get_kap),
+                "expected": pool.submit(get_expected), "name": pool.submit(company_name, symbol),
+                "snap": pool.submit(lambda: safe(isy_snapshot, {}) or {}), "close": pool.submit(get_close)}
+        quote, fi, kap, expected, name = (jobs[k].result() for k in ("quote", "fi", "kap", "expected", "name"))
         if quote.get("error") and not kap and not fi and not name:
             raise HTTPException(404, f"{symbol} bulunamadı")
         metrics = {
@@ -181,7 +229,7 @@ def stock(symbol: str):
             "ma200": num(fi.get("two_hundred_day_average")),
         }
         if any(metrics[k] is None for k in ("market_cap", "pe", "pb", "free_float", "foreign_ratio")):
-            sn = (safe(isy_snapshot, {}) or {}).get(symbol) or {}  # yedek: İş Yatırım tarama verisi
+            sn = jobs["snap"].result().get(symbol) or {}  # yedek: İş Yatırım tarama verisi
             metrics["market_cap"] = metrics["market_cap"] or (sn.get("mcap") * 1e6 if sn.get("mcap") else None)
             metrics["pe"] = metrics["pe"] if metrics["pe"] is not None else sn.get("pe")
             metrics["pb"] = metrics["pb"] if metrics["pb"] is not None else sn.get("pb")
@@ -190,11 +238,13 @@ def stock(symbol: str):
             name = name or sn.get("name")
         if metrics["year_high"] is None or metrics["ma200"] is None:  # 52 hafta ve ortalamaları fiyat geçmişinden hesapla
             try:
-                df = price_df("stock", symbol, "1y", "1d")
-                c = df["Close"].dropna() if df is not None and "Close" in df.columns else None
+                df = jobs["close"].result()
+                c = df["Close"] if df is not None else None
                 if c is not None and len(c) > 20:
-                    metrics["year_high"] = metrics["year_high"] or num(c.max())
-                    metrics["year_low"] = metrics["year_low"] or num(c.min())
+                    hi = df["High"] if "High" in df.columns else c
+                    lo = df["Low"] if "Low" in df.columns else c
+                    metrics["year_high"] = metrics["year_high"] or num(hi.max())
+                    metrics["year_low"] = metrics["year_low"] or num(lo.min())
                     metrics["ma50"] = metrics["ma50"] or (num(c.tail(50).mean()) if len(c) >= 50 else None)
                     metrics["ma200"] = metrics["ma200"] or (num(c.tail(200).mean()) if len(c) >= 200 else None)
             except Exception as e:
@@ -237,11 +287,13 @@ def financials(symbol: str, stmt: str = "income", quarterly: bool = False):
                     return {"periods": periods, "rows": rows, "group": group or "XI_29"}
             except Exception as e:
                 last_err = e
-        if last_err:
-            note_error("İş Yatırım mali tablo", last_err)
-        return {"periods": [], "rows": [], "error": "Mali tablo alınamadı"}
+        raise RuntimeError(f"{symbol} mali tablo boş") from last_err
 
-    return cached(f"fin:{symbol}:{stmt}:{quarterly}", 6 * 3600, load)
+    try:
+        return cached(f"fin:{symbol}:{stmt}:{quarterly}", 6 * 3600, load)
+    except Exception as e:  # hata önbelleğe yazılmaz, sonraki istekte yeniden denenir
+        note_error("İş Yatırım mali tablo", e.__cause__ or e)
+        return {"periods": [], "rows": [], "error": "Mali tablo alınamadı"}
 
 
 @app.get("/api/analyst/{symbol}")
@@ -388,7 +440,7 @@ def isy_snapshot() -> dict[str, dict[str, Any]]:
                                 "pe": v.get("28"), "pb": v.get("30"), "foreign": v.get("40"), "float": v.get("11")}
         return out
 
-    return cached("isy_snapshot", 6 * 3600, load)
+    return cached("isy_snapshot", 6 * 3600, load, persist=True)
 
 
 def members_or_fallback(index: str) -> tuple[list[dict[str, str]], bool]:
@@ -519,7 +571,7 @@ class ScreenRequest(BaseModel):
 
 @app.get("/api/screener/meta")
 def screener_meta():
-    secs = safe(lambda: cached("isy_sectors", 24 * 3600, bp.sectors), []) or []
+    secs = safe(lambda: cached("isy_sectors", 24 * 3600, bp.sectors, persist=True), []) or []
     return {"fields": [{"key": k, "label": lab, "unit": u} for k, _, lab, u in SCREEN_FIELDS], "sectors": secs}
 
 
@@ -679,7 +731,7 @@ def load_alerts() -> dict[str, Any]:
 
 
 def save_alerts(data: dict[str, Any]) -> None:
-    ALERT_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(ALERT_FILE, data)
 
 
 def quote_for(kind: str, symbol: str) -> dict[str, Any]:
@@ -834,7 +886,7 @@ def funds_top(fund_type: str = "YAT"):
     if fund_type not in ("YAT", "EMK"):
         raise HTTPException(400, "Geçersiz fon türü")
     try:
-        return cached(f"ftop:{fund_type}", 6 * 3600, lambda: records(bp.screen_funds(fund_type=fund_type, limit=300)))
+        return cached(f"ftop:{fund_type}", 6 * 3600, lambda: records(bp.screen_funds(fund_type=fund_type, limit=300)), persist=True)
     except Exception as e:
         note_error("TEFAS fon listesi", e)
         return []
@@ -982,7 +1034,7 @@ def get_state():
 
 @app.put("/api/state")
 def put_state(state: State):
-    STATE_FILE.write_text(json.dumps(state.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(STATE_FILE, state.model_dump())
     return {"ok": True}
 
 
@@ -1035,10 +1087,29 @@ def diagnose():
 
 @app.get("/")
 def home():
-    return FileResponse(ROOT / "static" / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def pick_port(preferred: int = DEFAULT_PORT) -> int:
+    """Tercih edilen port doluysa yakındaki boş bir portu seçer."""
+    for p in range(preferred, preferred + 20):
+        if port_free(p):
+            return p
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 if __name__ == "__main__":
@@ -1046,5 +1117,8 @@ if __name__ == "__main__":
 
     import uvicorn
 
-    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
-    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")
+    port = pick_port()
+    url = f"http://127.0.0.1:{port}"
+    print(f"BIST Terminal: {url}", flush=True)
+    threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

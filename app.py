@@ -1,0 +1,89 @@
+"""BIST Terminal masaüstü uygulaması.
+
+Sunucuyu arka planda başlatır ve arayüzü tarayıcı yerine kendi penceresinde açar
+(macOS'ta WebKit, Windows'ta Edge WebView2). Pencere kapanınca uygulama da kapanır.
+
+Geliştirirken:  python app.py
+Paketlemek için: BENIOKU.txt > "UYGULAMA OLARAK PAKETLEMEK"
+"""
+
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import paths
+
+# Paketlenmiş (pencereli) uygulamada konsol yoktur: çıktılar günlük dosyasına yazılır
+if paths.FROZEN or sys.stdout is None:
+    _log = open(paths.DATA_DIR / "gunluk.txt", "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = _log
+    print(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} açılış ---", flush=True)
+
+import uvicorn  # noqa: E402
+import webview  # noqa: E402
+
+import server  # noqa: E402
+
+# Tarayıcı sürümü 8765'i kullanır; uygulama ayrı bir port kullanır ki ikisi aynı anda açılabilsin.
+# Port sabit kalmalı: pencerenin ayarları (tema, grafik tercihleri) bu adrese bağlı saklanır.
+APP_PORT = 18765
+
+
+def running_instance(port: int) -> bool:
+    """Bu portta zaten açık bir BIST Terminal var mı?"""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1) as r:
+            return b"bist-terminal" in r.read()
+    except Exception:
+        return False
+
+
+class Api:
+    """Arayüzün (JavaScript) çağırabildiği masaüstü işlevleri: window.pywebview.api.*"""
+
+    def __init__(self) -> None:
+        self.window = None
+
+    def save_file(self, name: str, content: str):
+        res = self.window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name,
+                                             file_types=("CSV dosyası (*.csv)", "Tüm dosyalar (*.*)"))
+        if not res:
+            return False
+        path = Path(res if isinstance(res, str) else res[0])
+        path.write_text(content, encoding="utf-8")
+        return str(path)
+
+
+def start_server() -> tuple[str, uvicorn.Server | None]:
+    if running_instance(APP_PORT):  # ikinci kez açıldıysa aynı sunucuya yeni pencere
+        return f"http://127.0.0.1:{APP_PORT}", None
+    port = server.pick_port(APP_PORT)
+    srv = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
+    threading.Thread(target=srv.run, daemon=True, name="sunucu").start()
+    deadline = time.time() + 30
+    while not srv.started:
+        if time.time() > deadline:
+            raise RuntimeError("Sunucu 30 saniyede başlamadı")
+        time.sleep(0.05)
+    return f"http://127.0.0.1:{port}", srv
+
+
+def main() -> None:
+    url, srv = start_server()
+    api = Api()
+    api.window = webview.create_window(
+        "BIST Terminal", url, js_api=api,
+        width=1440, height=900, min_size=(1024, 680),
+        background_color="#0F1114", text_select=True, zoomable=True,
+    )
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # KAP bağlantıları tarayıcıda açılır
+    webview.start(private_mode=False, storage_path=str(paths.DATA_DIR / "pencere"))
+    if srv:
+        srv.should_exit = True
+
+
+if __name__ == "__main__":
+    main()

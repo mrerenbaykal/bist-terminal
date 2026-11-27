@@ -23,6 +23,8 @@ try:
 except Exception:  # pragma: no cover
     pass
 
+import hashlib
+import json
 import math
 import threading
 import time
@@ -32,12 +34,15 @@ from typing import Any, Callable
 import borsapy as bp
 import pandas as pd
 
+from paths import CACHE_DIR
+
 try:  # yedek kaynak: Yahoo Finance (gecikmeli)
     import yfinance as yf
 except Exception:  # pragma: no cover
     yf = None
 
-pool = ThreadPoolExecutor(max_workers=8)
+# Ağ istekleri için ortak iş havuzu. Sayfalar aynı anda 10-20 kaynağa gittiği için 8 işçi darboğaz oluyordu.
+pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="veri")
 
 # --------------------------------------------------------------------------
 # Hata kaydı (tanı sayfası için)
@@ -54,21 +59,84 @@ def note_error(source: str, e: Exception) -> None:
 
 # --------------------------------------------------------------------------
 # Önbellek
+#   - Aynı anahtar için aynı anda gelen istekler kaynağa tek bir çağrı yapar (yığılma olmaz).
+#   - Kaynak hata verirse süresi geçmiş ama elde olan veri gösterilir (STALE_MAX süresince).
+#   - persist=True olan yavaş değişen veriler diske de yazılır; uygulama yeniden açıldığında
+#     ilk ekran beklemeden dolar.
 # --------------------------------------------------------------------------
 _cache: dict[str, tuple[float, Any]] = {}
 _cache_lock = threading.Lock()
+_inflight: dict[str, threading.Lock] = {}
+STALE_MAX = 24 * 3600  # hata durumunda bellekteki eski veri en fazla bu kadar eski olabilir
+DISK_STALE_MAX = 7 * 24 * 3600  # diskteki eski veri için sınır
+MAX_ENTRIES = 3000
 
 
-def cached(key: str, ttl: float, fn: Callable[[], Any]) -> Any:
-    now = time.time()
+def _disk_path(key: str):
+    return CACHE_DIR / (hashlib.sha1(key.encode("utf-8")).hexdigest() + ".json")
+
+
+def _disk_get(key: str) -> tuple[float, Any] | None:
+    try:
+        d = json.loads(_disk_path(key).read_text(encoding="utf-8"))
+        return (float(d["t"]), d["v"]) if d.get("k") == key else None
+    except Exception:
+        return None
+
+
+def _disk_put(key: str, ts: float, value: Any) -> None:
+    try:
+        path = _disk_path(key)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"k": key, "t": ts, "v": value}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+    except Exception as e:  # önbellek yazılamazsa uygulama yine çalışır
+        note_error("Disk önbelleği", e)
+
+
+def _prune() -> None:
+    """Bellekteki önbellek büyüdüğünde en eski yarısını atar (çağıran _cache_lock'u tutar)."""
+    if len(_cache) <= MAX_ENTRIES:
+        return
+    for k, _ in sorted(_cache.items(), key=lambda kv: kv[1][0])[: len(_cache) // 2]:
+        _cache.pop(k, None)
+        lk = _inflight.get(k)
+        if lk is not None and not lk.locked():
+            _inflight.pop(k, None)
+
+
+def cached(key: str, ttl: float, fn: Callable[[], Any], persist: bool = False) -> Any:
     with _cache_lock:
         hit = _cache.get(key)
-        if hit and now - hit[0] < ttl:
+        if hit and time.time() - hit[0] < ttl:
             return hit[1]
-    value = fn()
-    with _cache_lock:
-        _cache[key] = (now, value)
-    return value
+        lock = _inflight.setdefault(key, threading.Lock())
+    with lock:
+        with _cache_lock:  # beklerken başka bir istek doldurmuş olabilir
+            hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        stale_limit = STALE_MAX
+        if hit is None and persist:
+            hit = _disk_get(key)
+            stale_limit = DISK_STALE_MAX
+            if hit and time.time() - hit[0] < ttl:
+                with _cache_lock:
+                    _cache[key] = hit
+                return hit[1]
+        try:
+            value = fn()
+        except Exception:
+            if hit and time.time() - hit[0] < stale_limit:
+                return hit[1]
+            raise
+        now = time.time()
+        with _cache_lock:
+            _cache[key] = (now, value)
+            _prune()
+        if persist:
+            _disk_put(key, now, value)
+        return value
 
 
 def clear_cache() -> None:
@@ -431,14 +499,15 @@ def companies_list() -> list[dict[str, str]]:
         df = bp.companies()
         return [{"ticker": str(r["ticker"]), "name": str(r["name"])} for _, r in df.iterrows()]
 
-    return cached("companies", 24 * 3600, load)
+    return cached("companies", 24 * 3600, load, persist=True)
+
+
+def company_map() -> dict[str, str]:
+    return cached("companies_map", 24 * 3600, lambda: {c["ticker"]: c["name"] for c in companies_list()})
 
 
 def company_name(symbol: str) -> str | None:
-    for c in safe(companies_list, []) or []:
-        if c["ticker"] == symbol:
-            return c["name"]
-    return None
+    return (safe(company_map, {}) or {}).get(symbol)
 
 
 def index_members(index: str) -> list[dict[str, str]]:
@@ -446,4 +515,4 @@ def index_members(index: str) -> list[dict[str, str]]:
     def load():
         return [{"symbol": c["symbol"], "name": c.get("name", "")} for c in bp.Index(index).components]
 
-    return cached(f"members:{index}", 12 * 3600, load)
+    return cached(f"members:{index}", 12 * 3600, load, persist=True)

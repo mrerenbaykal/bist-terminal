@@ -4,11 +4,27 @@ BIST TERMİNAL
 Borsa İstanbul için kişisel bir web terminali. Fiyatlar yaklaşık 15 dakika gecikmelidir.
 Kişisel kullanım içindir, yatırım tavsiyesi değildir.
 
-AÇMAK
+UYGULAMA OLARAK KULLANMAK (Python gerekmez)
+  Mac     : BIST-Terminal-mac.zip dosyasını açın, "BIST Terminal" uygulamasını Uygulamalar
+            klasörüne sürükleyin. İlk açılışta macOS "geliştirici doğrulanamadı" der; bu uygulama
+            Apple'a ücretli olarak imzalatılmadığı içindir. Çözüm: uygulamaya sağ tıklayıp "Aç"
+            deyin, ya da Sistem Ayarları > Gizlilik ve Güvenlik > "Yine de Aç". Bir kez yeterli.
+            Yalnızca Apple Silicon (M1 ve sonrası) Mac'lerde çalışır.
+  Windows : "BIST Terminal.exe" dosyasına çift tıklayın. Windows SmartScreen "bilinmeyen yayıncı"
+            uyarısı verirse "Ek bilgi" > "Yine de çalıştır" deyin. Windows 10/11 gerekir
+            (Edge WebView2 bileşeni Windows 11'de hazır gelir, Windows 10'da çoğunlukla yüklüdür).
+  Uygulama kendi penceresinde açılır; pencereyi kapatınca tamamen kapanır.
+  Verileriniz (izleme listesi, portföy, alarmlar, notlar) bilgisayarınızda şurada durur:
+    Mac     : ~/Library/Application Support/BIST Terminal
+    Windows : %APPDATA%\BIST Terminal
+  Bir sorun olursa aynı klasördeki gunluk.txt dosyası hatayı gösterir.
+
+TARAYICIDA AÇMAK (geliştirici yolu, Python gerekir)
   Mac     : baslat.command dosyasına sağ tıklayıp "Aç" deyin (sonraki seferlerde çift tık yeter).
   Windows : baslat.bat dosyasına çift tıklayın.
   Python 3.10 veya üstü gerekir (python.org). İlk açılışta paketler kurulur (1-2 dakika).
   Tarayıcı kendiliğinden http://127.0.0.1:8765 adresini açar. Pencere açık kaldıkça çalışır.
+  Bu yolda veriler proje klasöründeki veriler.json ve alarmlar.json dosyalarındadır.
 
 SAYFALAR
   Ana         İzleme listesi, BIST 100 ve USD/TRY grafikleri
@@ -53,7 +69,16 @@ SORUN OLURSA
 VERİLER
   veriler.json  : izleme listesi, portföy, grafik çizimleri, notlar
   alarmlar.json : alarmlar ve tetiklenme geçmişi
-  Klasörü taşırken veya yedeklerken bu iki dosyayı da alın.
+  onbellek/     : yavaş değişen verilerin (şirket listesi, endeks üyeleri, fon listesi) kopyası;
+                  silinebilir, uygulama yeniden oluşturur.
+  Klasörü taşırken veya yedeklerken veriler.json ve alarmlar.json dosyalarını alın.
+
+UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
+  Mac     : paketleme/derle_mac.sh  ->  dist/BIST Terminal.app ve dist/BIST-Terminal-mac.zip
+  Windows : paketleme\derle_windows.bat (bir Windows bilgisayarda)  ->  dist\BIST Terminal.exe
+  GitHub  : depo GitHub'daysa Actions > "Uygulamayı derle" > Run workflow ikisini birden derler;
+            "v1.0.1" gibi bir etiket gönderilirse dosyalar Releases sayfasına eklenir.
+  Sürüm numarası paths.py içindeki APP_VERSION değişkenindedir.
 
 Görünüm: sağ üstteki güneş/ay düğmesi koyu ve açık tema arasında geçer; seçim tarayıcıda hatırlanır.
 Renkler static/tokens.css, ortak bileşenler static/bilesenler.css, sayfa stilleri static/app.css dosyasındadır.

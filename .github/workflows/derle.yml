@@ -1,0 +1,50 @@
+# GitHub'da Mac ve Windows uygulamasını derler.
+# Elle çalıştırma: Actions > "Uygulamayı derle" > Run workflow. Çıktılar çalışmanın "Artifacts" bölümünde.
+# "v1.0.0" gibi bir etiket gönderilirse ikisi de bir Release'e eklenir.
+name: Uygulamayı derle
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  derle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            cikti: dist/BIST Terminal.exe
+            ad: BIST-Terminal-Windows
+          - os: macos-latest
+            cikti: dist/BIST-Terminal-mac.zip
+            ad: BIST-Terminal-Mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Paketleri kur
+        run: python -m pip install -r requirements-app.txt
+      - name: Simgeleri üret
+        run: python paketleme/ikon_uret.py
+      - name: Derle (Windows)
+        if: runner.os == 'Windows'
+        run: python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
+      - name: Derle (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
+          codesign --force --deep --sign - "dist/BIST Terminal.app"
+          ditto -c -k --sequesterRsrc --keepParent "dist/BIST Terminal.app" dist/BIST-Terminal-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.ad }}
+          path: ${{ matrix.cikti }}
+      - name: Release'e ekle
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.cikti }}

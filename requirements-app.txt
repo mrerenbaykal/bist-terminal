@@ -1,0 +1,6 @@
+# Masaüstü uygulaması ve paketleme için (tarayıcı sürümü yalnızca requirements.txt ister)
+-r requirements.txt
+pywebview>=5.0
+tzdata
+pyinstaller>=6.10
+pillow
