@@ -28,6 +28,12 @@ jobs:
           python-version: "3.13"
       - name: Paketleri kur
         run: python -m pip install -r requirements-app.txt
+      - name: Sürüm numarasını etiketle eşitle
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_VER: ${{ github.ref_name }}
+        run: |
+          python -c "import os, pathlib, re; p = pathlib.Path('paths.py'); v = os.environ['TAG_VER'].lstrip('vV'); p.write_text(re.sub(r'APP_VERSION = \"[^\"]+\"', f'APP_VERSION = \"{v}\"', p.read_text('utf-8')), 'utf-8')"
       - name: Simgeleri üret
         run: python paketleme/ikon_uret.py
       - name: Derle (Windows)

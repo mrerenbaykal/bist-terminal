@@ -27,28 +27,31 @@ TARAYICIDA AÇMAK (geliştirici yolu, Python gerekir)
   Bu yolda veriler proje klasöründeki veriler.json ve alarmlar.json dosyalarındadır.
 
 SAYFALAR
-  Ana         İzleme listesi, BIST 100 ve USD/TRY grafikleri
-  Piyasa      Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
-  Tarama      Temel tarama (F/K, PD/DD, temettü, ROE...), teknik tarama (RSI, SMA 200, MACD...),
-              karşılaştırma grafiği
-  Portföy     Hisse ve TEFAS fonları, kâr/zarar, dağılım
-  Alarmlar    Fiyat ve günlük hareket alarmları (uygulama açıkken dakikada bir kontrol edilir)
-  Kur&Emtia   Döviz, altın, gümüş, petrol + devlet tahvili getirileri + VİOP
-  Fonlar      TEFAS fon listesi, arama, fon ayrıntısı ve grafiği
-  Makro       TCMB faizi, enflasyon, kur grafikleri
-  Takvim      Ekonomik takvim (TR, ABD, Euro Bölgesi...)
-  Hisse       Grafik (indikatör + çizim) ve sekmeler: Özet, Mali tablolar, Analist, Temettü,
-              Ortaklık yapısı, Notlarım
+  Ana          Sekmeli çoklu izleme listesi, BIST 100 ve USD/TRY grafikleri
+  Piyasa       Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
+  Çoklu Grafik 2x2 dörtlü (veya ikili) canlı grafik ekranı, tüm panellerde eşzamanlı dönem seçimi
+  Tarama       Temel tarama (F/K, PD/DD, temettü, ROE...), teknik tarama (RSI, SMA 200, MACD...),
+               karşılaştırma grafiği
+  Portföy      Hisse ve TEFAS fonları, USD / Altın / XU100 / TÜFE reel getiri kıyaslaması,
+               tahmini yıllık temettü geliri, CSV & JSON içe/dışa aktarma
+  Alarmlar     Fiyat ve günlük hareket alarmları (uygulama açıkken dakikada bir kontrol edilir)
+  Kur&Emtia    Döviz, altın, gümüş, petrol + devlet tahvili getirileri + VİOP
+  Fonlar       TEFAS fon listesi, arama, fon ayrıntısı ve grafiği
+  Makro        TCMB faizi, enflasyon, kur grafikleri
+  Takvim       Ekonomik takvim + BIST genel temettü ve bedelli/bedelsiz sermaye artırımı takvimi
+  Hisse        Grafik (indikatör + Fibonacci + cetvel + çizim) ve sekmeler: Özet, Mali tablolar
+               (₺/$, çeyreklik marj & rasyolar), Sektör rakipleri, Analist, Temettü, Ortaklık, Notlarım
 
 EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götürür)
   THYAO                     hisse sayfası
   EKLE ASELS GARAN          izleme listesine ekle      ÇIKAR ASELS   listeden çıkar
   AL THYAO 100 285,50       portföye hisse ekle        SAT THYAO 40  portföyden düş
-  FONAL AFA 1000 1,23       portföye fon ekle
+  FONAL AFA 1000 1,23       portföye fon ekle          FONSAT AFA 500  fondan düş
   ALARM THYAO > 320         alarm (< altına iner, %5 günlük hareket)
-  PİYASA · TARAMA · TEKNİK · ALARMLAR · FONLAR · TAKVİM · TAHVİL · VİOP · KUR · MAKRO
-  KARŞILAŞTIR THYAO PGSUS XU100 USD
-  MALİ THYAO · ANALİST THYAO · TEMETTÜ THYAO · ORTAKLIK THYAO · NOT THYAO
+  PİYASA · ÇOKLU · TARAMA · TEKNİK · ALARMLAR · FONLAR · TAKVİM · TEMETTÜTAKVİM · KUR · MAKRO
+  KARŞILAŞTIR THYAO PGSUS XU100 USD          ÇOKLU THYAO ASELS XU100 XBANK
+  MALİ THYAO · SEKTÖR THYAO · ANALİST THYAO · TEMETTÜ THYAO · ORTAKLIK THYAO · NOT THYAO
+  LİSTE Temettü             yeni izleme listesine geçer / oluşturur
   YARDIM                    tüm komutlar
 
 VERİ KAYNAKLARI (resmi kaynaklar öncelikli; biri çalışmazsa yedeği kullanılır)

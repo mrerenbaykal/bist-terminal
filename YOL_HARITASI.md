@@ -1,10 +1,15 @@
 # Yol haritası
 
 ## Tamamlandı, yayın bekliyor (v1.1.0)
-- KAP bildirim alarmı (izleme listesi + portföy, 5 dakikada bir, Mac/Windows bildirimi)
-- Portföy performansı (BIST 100, USD/TRY, TÜFE karşılaştırması, pozisyon katkısı, 12 ay temettü)
+- KAP bildirim alarmı (izleme listeleri + portföy, 5 dakikada bir, Mac/Windows bildirimi)
+- Portföy performansı (BIST 100, USD/TRY, Gram Altın, TÜFE karşılaştırması, $ ve altın değer modu, pozisyon katkısı, 12 ay temettü & YoC)
+- Dolar ($) bazlı mali tablolar ve çeyreklik finansal marj/oran trend kartları
+- Sektör rakipleriyle çarpan kıyaslaması ve medyan iskonto/prim analizi (`SEKTÖR`)
+- BIST genel nakit temettü ve bedelli/bedelsiz sermaye artırımı takvimi (`TEMETTÜTAKVİM`)
+- 2x2 çoklu grafik ekranı (`ÇOKLU`), sekmeli çoklu izleme listesi (`LİSTE`), grafikte Fibonacci ve yüzde/gün cetveli
+- Portföy CSV içe/dışa aktarma, tek tıkla JSON veri yedekleme/geri yükleme ve `FONSAT` komutu
 - Makro: enflasyon grafiği ve "Yıllık TÜFE · Ay" etiketi düzeltmesi
-- Apple / Windows imzalama altyapısı (IMZALAMA.md)
+- Apple / Windows imzalama altyapısı (IMZALAMA.md) ve etiket sürüm senkronizasyonu
 
 ## Sıradaki adaylar
 

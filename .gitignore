@@ -11,3 +11,12 @@ build/
 dist/
 paketleme/ikon.iconset/
 *.spec.bak
+
+# Kişisel veriler ve çalışma zamanı önbelleği
+veriler.json
+alarmlar.json
+onbellek/
+pencere/
+gunluk.txt
+sunucu.port
+*.tmp

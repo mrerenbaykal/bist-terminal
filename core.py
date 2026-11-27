@@ -66,7 +66,7 @@ def note_error(source: str, e: Exception) -> None:
 # --------------------------------------------------------------------------
 _cache: dict[str, tuple[float, Any]] = {}
 _cache_lock = threading.Lock()
-_inflight: dict[str, threading.Lock] = {}
+_inflight: dict[str, list[Any]] = {}  # anahtar -> [Lock, aktif istek sayısı]
 STALE_MAX = 24 * 3600  # hata durumunda bellekteki eski veri en fazla bu kadar eski olabilir
 DISK_STALE_MAX = 7 * 24 * 3600  # diskteki eski veri için sınır
 MAX_ENTRIES = 3000
@@ -100,9 +100,6 @@ def _prune() -> None:
         return
     for k, _ in sorted(_cache.items(), key=lambda kv: kv[1][0])[: len(_cache) // 2]:
         _cache.pop(k, None)
-        lk = _inflight.get(k)
-        if lk is not None and not lk.locked():
-            _inflight.pop(k, None)
 
 
 def cached(key: str, ttl: float, fn: Callable[[], Any], persist: bool = False) -> Any:
@@ -110,33 +107,43 @@ def cached(key: str, ttl: float, fn: Callable[[], Any], persist: bool = False) -
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
-        lock = _inflight.setdefault(key, threading.Lock())
-    with lock:
-        with _cache_lock:  # beklerken başka bir istek doldurmuş olabilir
-            hit = _cache.get(key)
-        if hit and time.time() - hit[0] < ttl:
-            return hit[1]
-        stale_limit = STALE_MAX
-        if hit is None and persist:
-            hit = _disk_get(key)
-            stale_limit = DISK_STALE_MAX
+        entry = _inflight.get(key)
+        if entry is None:
+            entry = [threading.Lock(), 0]
+            _inflight[key] = entry
+        entry[1] += 1
+    try:
+        with entry[0]:
+            with _cache_lock:  # beklerken başka bir istek doldurmuş olabilir
+                hit = _cache.get(key)
             if hit and time.time() - hit[0] < ttl:
-                with _cache_lock:
-                    _cache[key] = hit
                 return hit[1]
-        try:
-            value = fn()
-        except Exception:
-            if hit and time.time() - hit[0] < stale_limit:
-                return hit[1]
-            raise
-        now = time.time()
+            stale_limit = STALE_MAX
+            if hit is None and persist:
+                hit = _disk_get(key)
+                stale_limit = DISK_STALE_MAX
+                if hit and time.time() - hit[0] < ttl:
+                    with _cache_lock:
+                        _cache[key] = hit
+                    return hit[1]
+            try:
+                value = fn()
+            except Exception:
+                if hit and time.time() - hit[0] < stale_limit:
+                    return hit[1]
+                raise
+            now = time.time()
+            with _cache_lock:
+                _cache[key] = (now, value)
+                _prune()
+            if persist:
+                _disk_put(key, now, value)
+            return value
+    finally:
         with _cache_lock:
-            _cache[key] = (now, value)
-            _prune()
-        if persist:
-            _disk_put(key, now, value)
-        return value
+            entry[1] -= 1
+            if entry[1] == 0:
+                _inflight.pop(key, None)
 
 
 def clear_cache() -> None:

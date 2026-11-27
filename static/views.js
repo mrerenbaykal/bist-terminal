@@ -697,10 +697,17 @@ async function fundDetail(code) {
 // ============================================================ EKONOMİK TAKVİM
 const COUNTRY = { TR: "Türkiye", US: "ABD", EU: "Euro Bölgesi", DE: "Almanya", GB: "İngiltere", CN: "Çin", JP: "Japonya" };
 async function viewCalendar() {
+  const mode = current.calMode || "ekonomik";
+  const topTabs = `<div class="scr-top"><nav class="seg" aria-label="Takvim türü" id="caltabs">${segHtml([["ekonomik", "Ekonomik takvim"], ["kurumsal", "Temettü & Sermaye artırımı"]], mode)}</nav></div><div id="calwrap"></div>`;
+  $("#view").innerHTML = topTabs;
+  segBind($("#caltabs"), (k) => { current.calMode = k; viewCalendar(); });
+  const host = $("#calwrap");
+  if (mode === "kurumsal") return viewCorporateCalendar(host);
+
   current.calPeriod = current.calPeriod || "1w";
   current.calCountries = current.calCountries || ["TR", "US"];
   current.calImp = current.calImp ?? "";
-  $("#view").innerHTML = `<div class="pn cal-f">
+  host.innerHTML = `<div class="pn cal-f">
       <div class="seg" role="group" aria-label="Aralık" id="calp"></div>
       <div class="chips" role="group" aria-label="Ülke"><span class="sub">Ülke</span><span id="calc" class="chips"></span></div>
       <div class="chips"><span class="sub">Önem</span><div class="seg" role="group" aria-label="Önem" id="cali"></div></div>
@@ -732,14 +739,14 @@ async function viewCalendar() {
 }
 
 // ============================================================ HİSSE SAYFASI SEKMELERİ
-const STOCK_TABS = [["ozet", "Özet"], ["mali", "Mali tablolar"], ["analist", "Analist"], ["temettu", "Temettü"], ["ortaklik", "Ortaklık yapısı"], ["not", "Notlarım"]];
+const STOCK_TABS = [["ozet", "Özet"], ["mali", "Mali tablolar"], ["sektor", "Sektör"], ["analist", "Analist"], ["temettu", "Temettü"], ["ortaklik", "Ortaklık yapısı"], ["not", "Notlarım"]];
 function mountStockTabs(el, s, d) {
   const tab = current.stockTab || "ozet";
   el.innerHTML = `<nav class="stabs" aria-label="Hisse sekmeleri">${STOCK_TABS.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === tab ? "on" : ""}" aria-current="${k === tab ? "page" : "false"}">${l}</button>`).join("")}</nav>
     <section class="pn sbody" id="sbody" aria-label="${esc((STOCK_TABS.find((t) => t[0] === tab) || STOCK_TABS[0])[1])}"></section>`;
   el.querySelector(".stabs").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b) { current.stockTab = b.dataset.k; mountStockTabs(el, s, d); } };
   const body = $("#sbody");
-  ({ ozet: tabSummary, mali: tabFinancials, analist: tabAnalyst, temettu: tabDividends, ortaklik: tabHolders, not: tabNotes }[tab] || tabSummary)(body, s, d);
+  ({ ozet: tabSummary, mali: window.tabFinancialsExt || tabFinancials, sektor: window.tabPeers, analist: tabAnalyst, temettu: tabDividends, ortaklik: tabHolders, not: tabNotes }[tab] || tabSummary)(body, s, d);
 }
 
 // KAP tarihleri: "2026-11-26 18:32:00" ya da "26.11.2026 18:32" -> "26.11 18:32"
@@ -907,7 +914,8 @@ async function tabDividends(el, s) {
   const byYear = {};
   dv.forEach((r) => { if (r.amount) byYear[yr(r.date)] = (byYear[yr(r.date)] || 0) + r.amount; });
   const years = Object.keys(byYear).sort().slice(-6);
-  const thisY = new Date().getFullYear(), paidYears = [1, 2, 3, 4, 5].filter((k) => byYear[String(thisY - k)] || byYear[String(thisY - k + 1)]).length;
+  const thisY = new Date().getFullYear(), off = byYear[String(thisY)] ? 0 : 1;
+  const paidYears = [0, 1, 2, 3, 4].filter((k) => byYear[String(thisY - off - k)]).length;
   let chart = '<div class="sub">Temettü kaydı yok</div>';
   if (years.length) {
     const mx = Math.max(...years.map((y) => byYear[y])) * 1.25;
@@ -997,60 +1005,73 @@ function tabNotes(el, s) {
 // ---------------------------------------------------------------- Portföy performansı
 // Bugünkü pozisyonların dönem içindeki seyri; BIST 100, USD/TRY ve birikimli TÜFE ile karşılaştırma
 const PF_PER = [["1mo", "1A"], ["3mo", "3A"], ["6mo", "6A"], ["1y", "1Y"]];
-const PF_SERIES = [["portfolio", "Portföy"], ["xu100", "BIST 100"], ["usd", "USD/TRY"], ["inflation", "TÜFE"]];
+const PF_SERIES = [["portfolio", "Portföy"], ["xu100", "BIST 100"], ["usd", "USD/TRY"], ["gold", "Gram Altın"], ["inflation", "TÜFE"]];
 let pfChart = null;
 async function renderPerf() {
   const box = $("#pfpc");
   if (!box) return;
   current.pfPer = current.pfPer || "1y";
-  const seg = $("#pfper");
+  current.pfMode = current.pfMode || "rel";
+  const seg = $("#pfper"), mseg = $("#pfmode");
   seg.innerHTML = segHtml(PF_PER, current.pfPer);
   segBind(seg, (k) => { current.pfPer = k; renderPerf(); });
+  if (mseg) {
+    mseg.innerHTML = segHtml([["rel", "% Kıyasla"], ["usd", "$ Dolar Değeri"], ["gold", "Gram Altın"]], current.pfMode);
+    segBind(mseg, (k) => { current.pfMode = k; renderPerf(); });
+  }
   if (!state.portfolio.length) {
     if (pfChart) { pfChart.remove(); pfChart = null; }
     box.innerHTML = '<div class="empty">Portföye varlık ekleyince performans grafiği burada görünür</div>';
     $("#pfpk").innerHTML = ""; $("#pfph").innerHTML = "";
     return;
   }
-  const per = current.pfPer;
+  const per = current.pfPer, mode = current.pfMode;
   box.innerHTML = '<div class="empty">Fiyat geçmişi yükleniyor…</div>';
   let d;
   try { d = await api("/api/portfolio/history?period=" + per); }
   catch (e) { if ($("#pfpc")) box.innerHTML = `<div class="empty">Performans hesaplanamadı: ${esc(e.message)}</div>`; return; }
-  if (!$("#pfpc") || current.pfPer !== per) return;
+  if (!$("#pfpc") || current.pfPer !== per || current.pfMode !== mode) return;
   if (pfChart) { pfChart.remove(); pfChart = null; }
   if (!d.days.length) { box.innerHTML = '<div class="empty">Pozisyonların fiyat geçmişi alınamadı</div>'; return; }
   const last = (k) => { const a = d.series[k] || []; for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; };
-  const pr = last("portfolio"), xu = last("xu100");
+  const pr = last("portfolio"), xu = last("xu100"), gd = last("gold");
   const kp = (lbl, v, extra = "") => `<div class="pfkp"><span class="sub">${lbl}</span><span class="m pv ${cls(v)}">${v == null ? "—" : pct(v, 1)}</span>${extra}</div>`;
   const dv = d.dividends;
+  const yocTxt = dv && dv.yoc ? ` · YoC %${fmt(dv.yoc, 1)}` : "";
   $("#pfpk").innerHTML = kp("Portföy", pr, d.value_start != null ? `<span class="sub m">${fmt(d.value_start, 0)} → ${fmt(d.value_end, 0)} ₺</span>` : "")
-    + kp("BIST 100", xu) + kp("USD/TRY", last("usd")) + kp("TÜFE (birikimli)", last("inflation"))
+    + kp("BIST 100", xu) + kp("USD/TRY", last("usd")) + (gd != null ? kp("Gram Altın", gd) : "") + kp("TÜFE (birikimli)", last("inflation"))
     + kp("BIST 100'e göre", pr != null && xu != null ? pr - xu : null, '<span class="sub">puan fark</span>')
-    + `<div class="pfkp"><span class="sub">Son 12 ay temettü</span><span class="m pv">${dv && dv.total ? fmt(dv.total, 0) + " ₺" : "—"}</span><span class="sub">${dv && dv.yield ? "verim " + pct(dv.yield, 1).replace("+", "") + " · brüt, tahmini" : "brüt, tahmini"}</span></div>`;
-  box.innerHTML = "";
-  const L = window.LightweightCharts;
-  const themeOpts = () => ({ layout: { background: { type: "solid", color: renk("panel") }, textColor: renk("text3"), fontFamily: renk("font-num") || "monospace", fontSize: 11 },
-    grid: { vertLines: { color: renk("grid") }, horzLines: { color: renk("grid") } }, rightPriceScale: { borderColor: renk("line") }, timeScale: { borderColor: renk("line") } });
-  const chart = L.createChart(box, { autoSize: true, ...themeOpts(), localization: { locale: "tr-TR", priceFormatter: (p) => pct(p, 1) } });
-  pfChart = chart;
-  const lines = [];
-  PF_SERIES.forEach(([k, label], i) => {
-    const vals = d.series[k];
-    if (!vals) return;
-    const s = chart.addSeries(L.LineSeries, { color: seriesColor(i), lineWidth: i === 0 ? 3 : 2, lineStyle: seriesDashed(i) ? 2 : 0, priceLineVisible: false, lastValueVisible: true, title: label });
-    s.setData(d.days.map((t, j) => (vals[j] == null ? null : { time: t, value: vals[j] })).filter(Boolean));
-    lines.push([s, i]);
-  });
-  chart.timeScale().fitContent();
-  const onTema = () => {
-    if (!box.isConnected || pfChart !== chart) { window.removeEventListener("tema", onTema); return; }
-    chart.applyOptions(themeOpts());
-    lines.forEach(([s, i]) => s.applyOptions({ color: seriesColor(i) }));
-  };
-  window.addEventListener("tema", onTema);
-  const legend = PF_SERIES.filter(([k]) => d.series[k]).map(([, l], i) => `<span class="pflg"><span class="sw" aria-hidden="true" style="border-top:${i === 0 ? 3 : 2}px ${seriesDashed(i) ? "dashed" : "solid"} ${PALETTE[i]}"></span>${l}</span>`).join("");
-  $("#pfph").innerHTML = `<div class="pflgs">${legend}${d.missing && d.missing.length ? `<span class="sub">Geçmişi alınamayan: ${d.missing.map(esc).join(", ")}</span>` : ""}</div><div id="pfht"></div>`;
+    + `<div class="pfkp"><span class="sub">Son 12 ay temettü</span><span class="m pv">${dv && dv.total ? fmt(dv.total, 0) + " ₺" : "—"}</span><span class="sub">${dv && dv.yield ? "verim " + pct(dv.yield, 1).replace("+", "") + yocTxt + " · brüt" : "brüt, tahmini"}</span></div>`;
+  if (mode === "usd" || mode === "gold") {
+    const arr = mode === "usd" ? d.usd_values || [] : d.gold_values || [];
+    const pts = d.days.map((t, i) => ({ t, v: arr[i] })).filter((x) => x.v != null);
+    lineChart(box, pts, mode === "usd" ? { dec: 0, suffix: " $", color: "var(--blue)" } : { dec: 2, suffix: " gr", color: "var(--accent)" });
+    $("#pfph").innerHTML = `<div id="pfht"></div>`;
+  } else {
+    box.innerHTML = "";
+    const L = window.LightweightCharts;
+    const themeOpts = () => ({ layout: { background: { type: "solid", color: renk("panel") }, textColor: renk("text3"), fontFamily: renk("font-num") || "monospace", fontSize: 11 },
+      grid: { vertLines: { color: renk("grid") }, horzLines: { color: renk("grid") } }, rightPriceScale: { borderColor: renk("line") }, timeScale: { borderColor: renk("line") } });
+    const chart = L.createChart(box, { autoSize: true, ...themeOpts(), localization: { locale: "tr-TR", priceFormatter: (p) => pct(p, 1) } });
+    pfChart = chart;
+    const lines = [];
+    PF_SERIES.forEach(([k, label], i) => {
+      const vals = d.series[k];
+      if (!vals || !vals.some((v) => v != null)) return;
+      const s = chart.addSeries(L.LineSeries, { color: seriesColor(i), lineWidth: i === 0 ? 3 : 2, lineStyle: seriesDashed(i) ? 2 : 0, priceLineVisible: false, lastValueVisible: true, title: label });
+      s.setData(d.days.map((t, j) => (vals[j] == null ? null : { time: t, value: vals[j] })).filter(Boolean));
+      lines.push([s, i]);
+    });
+    chart.timeScale().fitContent();
+    const onTema = () => {
+      if (!box.isConnected || pfChart !== chart) { window.removeEventListener("tema", onTema); return; }
+      chart.applyOptions(themeOpts());
+      lines.forEach(([s, i]) => s.applyOptions({ color: seriesColor(i) }));
+    };
+    window.addEventListener("tema", onTema);
+    const legend = PF_SERIES.filter(([k]) => d.series[k] && d.series[k].some((v) => v != null)).map(([, l], i) => `<span class="pflg"><span class="sw" aria-hidden="true" style="border-top:${i === 0 ? 3 : 2}px ${seriesDashed(i) ? "dashed" : "solid"} ${PALETTE[i % PALETTE.length]}"></span>${l}</span>`).join("");
+    $("#pfph").innerHTML = `<div class="pflgs">${legend}${d.missing && d.missing.length ? `<span class="sub">Geçmişi alınamayan: ${d.missing.map(esc).join(", ")}</span>` : ""}</div><div id="pfht"></div>`;
+  }
   const dec = (r, v) => (r.type === "fund" || (v != null && v < 10) ? 4 : 2);
   sortableTable($("#pfht"), [
     { key: "symbol", label: "Varlık", fmt: (v, r) => `<span class="sym">${esc(v)}</span>${r.type === "fund" ? ' <span class="sub">fon</span>' : ""}` },

@@ -29,6 +29,7 @@ import server  # noqa: E402
 # Tarayıcı sürümü 8765'i kullanır; uygulama ayrı bir port kullanır ki ikisi aynı anda açılabilsin.
 # Port sabit kalmalı: pencerenin ayarları (tema, grafik tercihleri) bu adrese bağlı saklanır.
 APP_PORT = 18765
+PORT_FILE = paths.DATA_DIR / "sunucu.port"
 
 
 def running_instance(port: int) -> bool:
@@ -57,8 +58,16 @@ class Api:
 
 
 def start_server() -> tuple[str, uvicorn.Server | None]:
-    if running_instance(APP_PORT):  # ikinci kez açıldıysa aynı sunucuya yeni pencere
-        return f"http://127.0.0.1:{APP_PORT}", None
+    candidates = [APP_PORT]
+    try:
+        saved = int(PORT_FILE.read_text(encoding="utf-8").strip())
+        if saved not in candidates:
+            candidates.append(saved)
+    except Exception:
+        pass
+    for p in candidates:
+        if running_instance(p):  # ikinci kez açıldıysa aynı sunucuya yeni pencere
+            return f"http://127.0.0.1:{p}", None
     port = server.pick_port(APP_PORT)
     srv = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
     threading.Thread(target=srv.run, daemon=True, name="sunucu").start()
@@ -67,6 +76,10 @@ def start_server() -> tuple[str, uvicorn.Server | None]:
         if time.time() > deadline:
             raise RuntimeError("Sunucu 30 saniyede başlamadı")
         time.sleep(0.05)
+    try:
+        PORT_FILE.write_text(str(port), encoding="utf-8")
+    except Exception:
+        pass
     return f"http://127.0.0.1:{port}", srv
 
 
@@ -83,6 +96,7 @@ def main() -> None:
     webview.start(private_mode=False, storage_path=str(paths.DATA_DIR / "pencere"))
     if srv:
         srv.should_exit = True
+        PORT_FILE.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

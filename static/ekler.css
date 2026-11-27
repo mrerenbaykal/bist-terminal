@@ -1,0 +1,58 @@
+/* BIST Terminal · ek özellikler stilleri (yalnızca tokens.css değişkenleri kullanılır) */
+
+/* ---------- Sekmeli çoklu izleme listesi ---------- */
+.wltabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.wltabs .chip { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.wltabs .chip .cnt { font: 10.5px var(--font-num); color: var(--text3); margin-left: 2px; }
+.wltabs .wldel { border: 0; background: none; color: var(--text3); padding: 0 0 0 4px; cursor: pointer; font-size: 13px; line-height: 1; }
+.wltabs .wldel:hover { color: var(--down); }
+.wlin { height: 26px; width: 140px; font-size: 11.5px; font-family: var(--font-ui); }
+
+/* ---------- Dolar bilanço & çeyreklik marj/oran kartları ---------- */
+.rat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; padding: 14px; }
+.rat-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.rat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rat-top .lbl { font: 600 12px var(--font-ui); color: var(--text2); }
+.rat-top .val { font: 700 16px var(--font-num); color: var(--text); }
+.rat-bars { display: flex; align-items: flex-end; gap: 6px; height: 92px; padding-top: 10px; border-bottom: 1px solid var(--line2); }
+.rat-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+.rat-col span { font: 10px var(--font-num); color: var(--text2); white-space: nowrap; }
+.rat-col i { width: 58%; max-width: 34px; min-height: 3px; border-radius: 3px 3px 0 0; }
+.rat-x { display: flex; gap: 6px; }
+.rat-x span { flex: 1 1 0; text-align: center; font: 10px var(--font-num); color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Sektör rakipleri (Peers) ---------- */
+.peer-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.peer-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px; margin-bottom: 12px; }
+.peer-c { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.peer-c .vrow { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.peer-c .mv { font: 700 17px var(--font-num); color: var(--text); }
+.peer-t tr.me td { background: var(--accentBg); }
+.peer-t tr.me td:first-child .sym { text-decoration: underline; }
+.peer-med { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 10px 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; font-size: 12px; }
+
+/* ---------- Portföy Analitiği & CSV araç çubuğu ---------- */
+.pf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.pf-an { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+@media (max-width: 980px) { .pf-an { grid-template-columns: 1fr; } }
+.pf-div-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--grid); border-bottom: 1px solid var(--line); }
+.pf-div-kpis > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--panel); }
+.pf-div-kpis .m { font-size: 15px; font-weight: 600; }
+
+/* ---------- 2x2 Çoklu Grafik (Grid View) ---------- */
+.mg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 8px 14px; margin-bottom: 12px; }
+.mg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mg-grid.cols1 { grid-template-columns: 1fr; }
+@media (max-width: 960px) { .mg-grid { grid-template-columns: 1fr; } }
+.mg-cell { display: flex; flex-direction: column; min-width: 0; }
+.mg-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.mg-head .in { width: 110px; height: 26px; padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--accentText); }
+.mg-head .nm { margin-left: 2px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-cell .ctool { padding: 6px 10px; gap: 6px 8px; }
+.mg-cell .cchips .chip { height: 24px; padding: 0 7px; font-size: 11px; }
+.mg-cell .tb { min-width: 28px; height: 26px; }
+
+/* ---------- Temettü & Sermaye Artırımı Takvimi ---------- */
+.cc-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; align-items: start; }
+@media (max-width: 1024px) { .cc-grid { grid-template-columns: 1fr; } }
+.cc-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

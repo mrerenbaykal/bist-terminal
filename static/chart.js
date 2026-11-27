@@ -30,9 +30,12 @@
   const ICON = {
     h: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 12h18"/><circle cx="7" cy="12" r="1.6"/><circle cx="17" cy="12" r="1.6"/></svg>',
     t: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 19L20 5"/><circle cx="6" cy="17" r="1.6"/><circle cx="18" cy="7" r="1.6"/></svg>',
+    f: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 10h18M3 14.5h18M3 19h18" stroke-dasharray="18 0"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="5" r="1.5"/></svg>',
+    m: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1.5" transform="rotate(-25 12 12)"/><path d="M7.5 11.5l1 2M11 9.8l1.3 2.7M14.5 8.2l1 2"/></svg>',
     undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/></svg>',
     clear: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   };
+  const FIBO_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   const PERIOD_MONTHS = { "1mo": 1, "3mo": 3, "6mo": 6, "1y": 12 };
 
   function loadPrefs() {
@@ -102,9 +105,10 @@
   const toLine = (bars, arr) => bars.map((b, i) => (arr[i] == null ? { time: b.time } : { time: b.time, value: arr[i] }));
 
   // ------------------------------------------------------------ bileşen
-  function mount(root, kind, symbol, title) {
-    const prefs = loadPrefs();
-    let data = null, chart = null, main = null, mode = null, trendStart = null, clearArmed = false;
+  function mount(root, kind, symbol, title, opts = {}) {
+    const prefs = opts.compact ? Object.assign(loadPrefs(), { rsi: false, macd: false }, opts.period ? { period: opts.period } : {}) : loadPrefs();
+    const persistPrefs = () => { if (!opts.compact) savePrefs(prefs); };
+    let data = null, chart = null, main = null, mode = null, trendStart = null, measureBox = null, clearArmed = false;
     const lineRefs = []; // lejant için {label, series, color}
 
     root.innerHTML = `
@@ -132,32 +136,46 @@
     }
     function drawToolbar() {
       const ty = $r("type"); ty.innerHTML = "";
-      btn(ty, "Mum", prefs.type === "candle", () => { prefs.type = "candle"; savePrefs(prefs); build(); drawToolbar(); });
-      btn(ty, "Çizgi", prefs.type === "line", () => { prefs.type = "line"; savePrefs(prefs); build(); drawToolbar(); });
+      btn(ty, "Mum", prefs.type === "candle", () => { prefs.type = "candle"; persistPrefs(); build(); drawToolbar(); });
+      btn(ty, "Çizgi", prefs.type === "line", () => { prefs.type = "line"; persistPrefs(); build(); drawToolbar(); });
       const per = $r("per"); per.innerHTML = "";
-      for (const [k, l] of Object.entries(PERIODS)) btn(per, l, prefs.period === k, () => { prefs.period = k; savePrefs(prefs); load(); });
+      for (const [k, l] of Object.entries(PERIODS)) btn(per, l, prefs.period === k, () => { prefs.period = k; persistPrefs(); load(); });
       const ind = $r("ind"); ind.innerHTML = "";
-      for (const it of INDICATORS) {
+      const shownInds = opts.compact ? INDICATORS.filter((i) => ["sma20", "sma50", "sma200", "bb", "vol"].includes(i.id)) : INDICATORS;
+      for (const it of shownInds) {
         const sw = SWATCH[it.id];
         btn(ind, (sw ? `<span class="sw" aria-hidden="true" style="border-top:2px ${sw[1]} var(--${sw[0]})"></span>` : "") + it.label, prefs[it.id],
-          () => { prefs[it.id] = !prefs[it.id]; savePrefs(prefs); build(); drawToolbar(); }, null, "chip");
+          () => { prefs[it.id] = !prefs[it.id]; persistPrefs(); build(); drawToolbar(); }, null, "chip");
       }
       const dr = $r("draw"); dr.innerHTML = "";
+      btn(dr, ICON.m, mode === "m", () => { measureBox = null; setMode(mode === "m" ? null : "m"); build(); }, "Cetvel (% ve gün ölçümü): iki noktaya tıkla", "tb");
       btn(dr, ICON.h, mode === "h", () => setMode(mode === "h" ? null : "h"), "Yatay çizgi: bir fiyata tıkla", "tb");
       btn(dr, ICON.t, mode === "t", () => setMode(mode === "t" ? null : "t"), "Trend: iki noktaya sırayla tıkla", "tb");
-      btn(dr, ICON.undo, false, () => { const d = drawings(); if (d.length) { d.pop(); persist(); build(); } }, "Son çizimi geri al", "tb");
+      btn(dr, ICON.f, mode === "f", () => setMode(mode === "f" ? null : "f"), "Fibonacci düzeltmesi: dip ve tepe noktaya tıkla", "tb");
+      btn(dr, ICON.undo, false, () => { if (measureBox) { measureBox = null; setMode(null); build(); return; } const d = drawings(); if (d.length) { d.pop(); persist(); build(); } }, "Son çizimi geri al", "tb");
       const c = btn(dr, ICON.clear + (clearArmed ? "Emin misin?" : ""), false, () => {
         if (!clearArmed) { clearArmed = true; drawToolbar(); setTimeout(() => { clearArmed = false; if (root.isConnected) drawToolbar(); }, 3000); return; }
-        clearArmed = false; state.drawings[key()] = []; persist(); build(); drawToolbar();
+        clearArmed = false; measureBox = null; state.drawings[key()] = []; persist(); setMode(null); build(); drawToolbar();
       }, "Tüm çizimleri temizle", "tb" + (clearArmed ? " warn" : ""));
       c.removeAttribute("aria-pressed");
     }
+    const MODE_HINTS = {
+      h: "Yatay çizgi: grafikte bir fiyata tıkla · Esc iptal",
+      t: "Trend çizgisi: başlangıç noktasına tıkla · Esc iptal",
+      f: "Fibonacci: başlangıç (tepe/dip) noktasına tıkla · Esc iptal",
+      m: "Cetvel: başlangıç noktasına tıkla · Esc iptal",
+    };
     function setMode(m) {
       mode = m; trendStart = null;
       $r("box").style.cursor = m ? "crosshair" : "";
       const h = $r("hint");
-      h.hidden = !m;
-      h.textContent = m === "h" ? "Yatay çizgi: grafikte bir fiyata tıkla · Esc iptal" : m === "t" ? "Trend çizgisi: başlangıç noktasına tıkla · Esc iptal" : "";
+      if (m) {
+        h.hidden = false;
+        h.textContent = MODE_HINTS[m] || "";
+      } else if (!measureBox) {
+        h.hidden = true;
+        h.textContent = "";
+      }
       drawToolbar();
     }
     const key = () => `${kind}:${symbol}`;
@@ -182,8 +200,9 @@
       box.innerHTML = "";
       const bars = (data && data.bars) || [];
       if (bars.length < 2) { box.innerHTML = '<div class="empty">Grafik verisi yok</div>'; return; }
+      const baseH = opts.height || 470;
       const extraPanes = (prefs.rsi ? 1 : 0) + (prefs.macd ? 1 : 0);
-      box.style.height = 470 + extraPanes * 110 + "px";
+      box.style.height = baseH + extraPanes * 110 + "px";
       readColors();
       chart = LWC.createChart(box, {
         autoSize: true,
@@ -289,8 +308,42 @@
           const s = chart.addSeries(LWC.LineSeries, { color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
           const pts = [{ time: d.t1, value: d.p1 }, { time: d.t2, value: d.p2 }].sort((a, b) => (a.time > b.time ? 1 : -1));
           if (pts[0].time !== pts[1].time) s.setData(pts);
+        } else if (d.type === "f" && d.intraday === data.intraday) {
+          const tMin = d.t1 < d.t2 ? d.t1 : d.t2, tMax = d.t1 < d.t2 ? d.t2 : d.t1;
+          if (tMin !== tMax) {
+            for (const lvl of FIBO_LEVELS) {
+              const val = d.p2 + (d.p1 - d.p2) * lvl;
+              const isGold = lvl === 0.5 || lvl === 0.618;
+              const col = isGold ? C.accent : lvl === 0 || lvl === 1 ? C.gray : C.blue;
+              const lbl = (lvl * 100).toFixed(1).replace(".0", "") + "%";
+              const s = chart.addSeries(LWC.LineSeries, { color: col, lineWidth: isGold ? 1.5 : 1, lineStyle: lvl === 0 || lvl === 1 ? 0 : 2, priceLineVisible: false, lastValueVisible: true, title: lbl, crosshairMarkerVisible: false });
+              s.setData([{ time: tMin, value: val }, { time: tMax, value: val }]);
+            }
+          }
         }
       }
+      if (measureBox && measureBox.intraday === data.intraday) {
+        const col = measureBox.p2 >= measureBox.p1 ? C.up : C.down;
+        const s = chart.addSeries(LWC.LineSeries, { color: col, lineWidth: 2, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true });
+        const pts = [{ time: measureBox.t1, value: measureBox.p1 }, { time: measureBox.t2, value: measureBox.p2 }].sort((a, b) => (a.time > b.time ? 1 : -1));
+        if (pts[0].time !== pts[1].time) s.setData(pts);
+      }
+    }
+
+    function formatMeasure(a, b) {
+      const bars = (data && data.bars) || [];
+      const i1 = bars.findIndex((x) => x.time === a.time), i2 = bars.findIndex((x) => x.time === b.time);
+      const nBars = i1 >= 0 && i2 >= 0 ? Math.abs(i2 - i1) : null;
+      let spanTxt = "";
+      if (typeof a.time === "number" && typeof b.time === "number") {
+        const mins = Math.round(Math.abs(b.time - a.time) / 60);
+        spanTxt = mins >= 60 ? `${Math.floor(mins / 60)} sa ${mins % 60} dk` : `${mins} dk`;
+      } else {
+        const days = Math.round(Math.abs(new Date(b.time + "T00:00:00Z") - new Date(a.time + "T00:00:00Z")) / 86400000);
+        spanTxt = `${days} gün`;
+      }
+      const diff = b.price - a.price, pChg = a.price ? (b.price / a.price - 1) * 100 : 0;
+      return `Ölçüm: ${sgn(diff)} ₺ (${pct(pChg)}) · ${nBars != null ? nBars + " çubuk · " : ""}${spanTxt} · Esc temizle`;
     }
 
     function onClick(param) {
@@ -300,20 +353,38 @@
       if (mode === "h") {
         drawings().push({ type: "h", price: +price.toFixed(4) });
         persist(); setMode(null); build();
-      } else if (mode === "t") {
+      } else if (mode === "t" || mode === "f" || mode === "m") {
         if (param.time === undefined) { toast("Veri olan bir noktaya tıkla"); return; }
         if (!trendStart) {
           trendStart = { time: param.time, price };
-          $r("hint").textContent = "Trend çizgisi: bitiş noktasına tıkla · Esc iptal";
+          $r("hint").textContent = mode === "f" ? "Fibonacci: bitiş noktasına tıkla · Esc iptal" : mode === "m" ? "Cetvel: bitiş noktasına tıkla · Esc iptal" : "Trend çizgisi: bitiş noktasına tıkla · Esc iptal";
         } else {
-          if (trendStart.time === param.time) { toast("Farklı bir güne tıkla"); return; }
-          drawings().push({ type: "t", t1: trendStart.time, p1: +trendStart.price.toFixed(4), t2: param.time, p2: +price.toFixed(4), intraday: data.intraday });
-          persist(); setMode(null); build();
+          if (trendStart.time === param.time) { toast("Farklı bir çubuğa tıkla"); return; }
+          if (mode === "m") {
+            measureBox = { t1: trendStart.time, p1: +trendStart.price.toFixed(4), t2: param.time, p2: +price.toFixed(4), intraday: data.intraday };
+            const msg = formatMeasure(trendStart, { time: param.time, price });
+            mode = null; trendStart = null;
+            $r("box").style.cursor = "";
+            $r("hint").hidden = false;
+            $r("hint").textContent = msg;
+            build(); drawToolbar();
+          } else {
+            drawings().push({ type: mode, t1: trendStart.time, p1: +trendStart.price.toFixed(4), t2: param.time, p2: +price.toFixed(4), intraday: data.intraday });
+            persist(); setMode(null); build();
+          }
         }
       }
     }
 
-    const onKey = (e) => { if (e.key === "Escape" && mode) { e.stopPropagation(); setMode(null); } };
+    const onKey = (e) => {
+      if (e.key === "Escape" && (mode || measureBox)) {
+        e.stopPropagation();
+        const hadMeasure = !!measureBox;
+        measureBox = null;
+        setMode(null);
+        if (hadMeasure) build();
+      }
+    };
     document.addEventListener("keydown", onKey, true);
     // Tema değişince aynı görünür aralıkla yeniden boya
     const onTema = () => {
@@ -327,6 +398,11 @@
     obs.observe(document.body, { childList: true, subtree: true });
 
     load();
+    return {
+      setPeriod(p) {
+        if (PERIODS[p] && prefs.period !== p) { prefs.period = p; persistPrefs(); load(); }
+      },
+    };
   }
 
   window.ProChart = { mount };

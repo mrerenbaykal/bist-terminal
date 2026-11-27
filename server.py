@@ -24,6 +24,7 @@ from typing import Any
 import borsapy as bp
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -42,6 +43,8 @@ ALERT_FILE = DATA_DIR / "alarmlar.json"
 DEFAULT_PORT = 8765
 DEFAULT_STATE = {
     "watchlist": ["THYAO", "ASELS", "GARAN", "BIMAS", "EREGL", "TUPRS"],
+    "watchlists": {},
+    "active_watchlist": "Ana Liste",
     "portfolio": [],
     "drawings": {},
     "notes": {},
@@ -58,6 +61,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="BIST Terminal", lifespan=lifespan)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
 def records(df: Any, limit: int | None = None) -> list[dict[str, Any]]:
@@ -858,8 +862,11 @@ KAP_MAX_SYMBOLS = 60
 def kap_symbols() -> list[str]:
     st = get_state()
     syms = list(st.get("watchlist") or [])
+    for wl in (st.get("watchlists") or {}).values():
+        if isinstance(wl, list):
+            syms += wl
     syms += [p["symbol"] for p in st.get("portfolio") or [] if (p.get("type") or "stock") == "stock" and p.get("symbol")]
-    return list(dict.fromkeys(s.upper() for s in syms))[:KAP_MAX_SYMBOLS]
+    return list(dict.fromkeys(s.upper() for s in syms if s))[:KAP_MAX_SYMBOLS]
 
 
 def kap_news(symbol: str) -> list[dict[str, str]]:
@@ -1191,8 +1198,13 @@ def macro():
 # ==========================================================================
 # Kayıtlı veriler (veriler.json): izleme listesi, portföy, çizimler, notlar
 # ==========================================================================
+_state_lock = threading.Lock()
+
+
 class State(BaseModel):
     watchlist: list[str]
+    watchlists: dict[str, list[str]] = {}
+    active_watchlist: str = "Ana Liste"
     portfolio: list[dict[str, Any]]
     drawings: dict[str, list[dict[str, Any]]] = {}
     notes: dict[str, str] = {}
@@ -1200,18 +1212,20 @@ class State(BaseModel):
 
 @app.get("/api/state")
 def get_state():
-    if STATE_FILE.exists():
-        try:
-            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-            return {**DEFAULT_STATE, **data}
-        except Exception:
-            pass
+    with _state_lock:
+        if STATE_FILE.exists():
+            try:
+                data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+                return {**DEFAULT_STATE, **data}
+            except Exception:
+                pass
     return DEFAULT_STATE
 
 
 @app.put("/api/state")
 def put_state(state: State):
-    write_json(STATE_FILE, state.model_dump())
+    with _state_lock:
+        write_json(STATE_FILE, state.model_dump())
     return {"ok": True}
 
 
@@ -1303,10 +1317,22 @@ def portfolio_history(period: str = "1y"):
         base = next((v for v in vals if v), None)
         return [((v / base - 1) * 100) if v and base else None for v in vals]
 
-    series = {"portfolio": norm(value), "xu100": norm(_ffill(xu_job.result(), days)), "usd": norm(_ffill(usd_job.result(), days))}
+    usd_daily = usd_job.result()
+    gold_daily = safe(lambda: ekler.gold_gram_daily(period, usd_daily), {}) or {}
+    usd_ff = _ffill(usd_daily, days)
+    gold_ff = _ffill(gold_daily, days)
+
+    series = {
+        "portfolio": norm(value),
+        "xu100": norm(_ffill(xu_job.result(), days)),
+        "usd": norm(usd_ff),
+        "gold": norm(gold_ff),
+    }
     infl = _inflation_index(days)
     if infl:
         series["inflation"] = infl
+    usd_values = [round(v / u, 2) if v and u else None for v, u in zip(value, usd_ff)]
+    gold_values = [round(v / g, 3) if v and g else None for v, g in zip(value, gold_ff)]
     holdings = []
     for (p, _), c in zip(have, cols):
         q, s0, s1 = num(p["qty"]), c[0], c[-1]
@@ -1316,8 +1342,11 @@ def portfolio_history(period: str = "1y"):
                          "weight": q * s1 / value[-1] * 100 if s1 and value[-1] else None})
     div_vals = [j.result() for j in d_jobs]
     div_total = sum(v for v in div_vals if v)
-    return {"days": days, "series": series, "value_start": value[0], "value_end": value[-1], "holdings": holdings,
+    total_cost = sum(num(p.get("cost")) or 0 for p in pf)
+    return {"days": days, "series": series, "value_start": value[0], "value_end": value[-1],
+            "usd_values": usd_values, "gold_values": gold_values, "holdings": holdings,
             "missing": missing, "dividends": {"total": div_total, "yield": div_total / value[-1] * 100 if value[-1] else None,
+                                              "yoc": div_total / total_cost * 100 if total_cost > 0 else None,
                                               "by": {p["symbol"]: v for p, v in zip(pf, div_vals) if v}}}
 
 
@@ -1339,7 +1368,9 @@ def diagnose():
         except Exception as e:
             return {"ok": False, "hata": f"{type(e).__name__}: {str(e)[:200]}"}
 
-    from borsapy._providers.isyatirim_screener import get_screener_provider
+    def _scr_test():
+        from borsapy._providers.isyatirim_screener import get_screener_provider
+        return list(get_screener_provider().screen(criterias=[("7", "1", "50000", "False")])[0].keys())
 
     tests = {
         "TradingView fiyat": lambda: bp.Ticker("THYAO").info["last"],
@@ -1351,7 +1382,7 @@ def diagnose():
         "İş Yatırım oranlar": lambda: bp.Ticker("THYAO").fast_info.todict().get("pe_ratio"),
         "İş Yatırım mali tablo": lambda: bp.Ticker("THYAO").get_income_stmt().shape,
         "İş Yatırım temettü": lambda: len(bp.Ticker("THYAO").dividends),
-        "İş Yatırım tarama (ham sütunlar)": lambda: list(get_screener_provider().screen(criterias=[("7", "1", "50000", "False")])[0].keys()),
+        "İş Yatırım tarama (ham sütunlar)": _scr_test,
         "Analist hedef (hedeffiyat)": lambda: bp.Ticker("THYAO").analyst_price_targets,
         "TCMB faiz": lambda: num(policy_history().iloc[-1]),
         "TCMB enflasyon": lambda: inflation_latest(),
@@ -1366,6 +1397,11 @@ def diagnose():
     out = {k: f.result() for k, f in futs.items()}
     out["son hatalar"] = errors
     return out
+
+
+import ekler  # noqa: E402
+
+ekler.register(app)
 
 
 @app.get("/")
