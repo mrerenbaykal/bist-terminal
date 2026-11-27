@@ -1,0 +1,75 @@
+/* BIST Terminal · ortak sınıflar (tokens.css'ten sonra ekle). .page sayfa kökü, .pn panel, .ph panel başlığı, .gr tablo satırı */
+body{margin:0}
+
+
+
+a{color:var(--link)}
+
+.page{min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:13px}
+
+.m{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:44px;padding:6px 14px;box-sizing:border-box;border-bottom:1px solid var(--line)}
+
+.h2{margin:0;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--accentText)}
+
+.sub{font-size:11.5px;color:var(--text3)}
+
+.t{width:100%;border-collapse:collapse}
+
+.t th{height:30px;padding:0 8px;font-size:11px;font-weight:500;color:var(--text3);text-align:right;white-space:nowrap}
+
+.t td{height:36px;padding:0 8px;border-top:1px solid var(--grid);text-align:right;white-space:nowrap;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12.5px}
+
+.t th:first-child,.t td:first-child{padding-left:14px;text-align:left}
+
+.t th:last-child,.t td:last-child{padding-right:14px}
+
+.sym{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-weight:700;color:var(--accentText);text-decoration:none}
+
+.up{color:var(--up)}
+.dn{color:var(--down)}
+.d2{color:var(--text2)}
+.d3{color:var(--text3)}
+
+.nm{font-family:Inter,system-ui,sans-serif;font-size:11.5px;color:var(--text3);margin-left:8px}
+
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--text2);font:500 12px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+
+.chip.on{border-color:var(--line2);background:var(--panel2);color:var(--text)}
+
+.kbd{padding:1px 6px;border:1px solid var(--line2);border-radius:4px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11px;color:var(--text2);white-space:nowrap}
+
+.btn{height:34px;padding:0 14px;border:0;border-radius:6px;background:var(--accent);color:var(--onAccent);font:700 12.5px Inter,system-ui,sans-serif;cursor:pointer}
+
+.btn2{height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:6px;background:transparent;color:var(--text);font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer}
+
+.in{height:32px;box-sizing:border-box;padding:0 10px;background:var(--bg);border:1px solid var(--line2);border-radius:6px;color:var(--text);font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12.5px;outline:none}
+
+.lb{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text3)}
+
+.pill{display:inline-block;min-width:62px;padding:2px 6px;box-sizing:border-box;border-radius:4px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12px;text-align:right}
+
+.pu{background:var(--upBg);color:var(--up)}
+.pd{background:var(--downBg);color:var(--down)}
+
+.seg{display:flex;gap:2px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+
+.seg>*{display:flex;align-items:center;height:26px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:var(--text3);font:600 12px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+
+.seg>.on{background:var(--seg);color:var(--text)}
+
+.kpi{display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+
+.gr{display:grid;align-items:center;column-gap:8px;min-height:36px;padding:0 14px;border-top:1px solid var(--grid)}
+
+.gr>*{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:12.5px}
+
+.gr>:first-child{text-align:left}
+
+.gh{min-height:30px;border-top:0}
+
+.gh>*{font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:500;color:var(--text3)}
+

@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="tr" data-tema="koyu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIST Terminal</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23F5A524'/%3E%3Cpath d='M7 5.5V18.5M12 4V15.5M17 8V19' stroke='%23111315' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75' fill='%23111315'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75' fill='%23111315'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75' fill='%23111315'/%3E%3C/svg%3E">
+<script>
+// Açılışta yanlış tema bir an görünmesin: CSS'ten önce
+(function () {
+  var t = "koyu";
+  try { t = localStorage.getItem("tema") || "koyu"; } catch (e) {}
+  document.documentElement.dataset.tema = t === "acik" ? "acik" : "koyu";
+})();
+function temaDegistir() {
+  var t = document.documentElement.dataset.tema === "koyu" ? "acik" : "koyu";
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem("tema", t); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("tema", { detail: t })); // grafikler yeniden boyansın
+}
+function renk(ad) {
+  return getComputedStyle(document.documentElement).getPropertyValue("--" + ad).trim();
+}
+// Lightweight Charts gibi CSS okumayan yerler için saydamlık: renk("up") -> rgba(...)
+function renkA(ad, a) {
+  var h = renk(ad).replace("#", "");
+  if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join("");
+  var n = parseInt(h.slice(0, 6), 16);
+  if (isNaN(n)) return renk(ad);
+  return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/bilesenler.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="tb1">
+  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#F5A524"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#111315" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#111315"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#111315"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#111315"/></svg><span><span class="b">BIST</span><span class="d3">▸</span>TERMİNAL</span></a>
+  <div class="cmd" role="search">
+    <span class="pr" aria-hidden="true">›</span>
+    <label for="cmd" class="sr">Hisse veya komut yaz</label>
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Hisse veya komut yaz — THYAO, EKLE ASELS, YARDIM" role="combobox" aria-expanded="false" aria-controls="sugg">
+    <kbd class="kbd">/</kbd>
+    <div class="sugg" id="sugg" role="dialog" aria-label="Komut çubuğu"></div>
+  </div>
+  <div class="tbr">
+    <span class="seans" id="seans"><i aria-hidden="true"></i><span>Seans</span></span>
+    <span class="upd" id="status">Güncellendi <b class="m">—</b></span>
+    <span class="gec">15 DK GECİKMELİ</span>
+    <button type="button" class="temabtn" id="temabtn" onclick="temaDegistir()" aria-label="Temayı değiştir" title="Temayı değiştir"><svg class="gunes" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="ay" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+  </div>
+  </div>
+  <nav id="nav" aria-label="Sayfalar">
+    <button data-v="ana">Ana</button>
+    <button data-v="piyasa">Piyasa</button>
+    <button data-v="tarama">Tarama</button>
+    <button data-v="portfoy">Portföy</button>
+    <button data-v="alarmlar">Alarmlar<span class="nb" hidden></span></button>
+    <button data-v="kur">Kur &amp; Emtia</button>
+    <button data-v="fonlar">Fonlar</button>
+    <button data-v="makro">Makro</button>
+    <button data-v="takvim">Takvim</button>
+    <button data-v="yardim">Yardım</button>
+  </nav>
+  <div class="strip" id="strip"></div>
+</header>
+<main id="view"></main>
+<footer>Fiyatlar yaklaşık 15 dakika gecikmelidir · Kaynaklar: Borsa İstanbul, KAP, TCMB, TEFAS, İş Yatırım, Yahoo Finance, TradingView, doviz.com, hedeffiyat.com.tr · Grafikler: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts</a> · Yatırım tavsiyesi değildir.</footer>
+<div class="toast" id="toast"></div>
+
+<script src="/static/lwc.js"></script>
+<script src="/static/chart.js"></script>
+<script src="/static/views.js"></script>
+<script>
+// ---------------------------------------------------------------- yardımcılar
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = (d) => new Intl.NumberFormat("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Sayılar tr-TR: 1.234,56 · eksi işareti − (U+2212) · yüzde işareti önde: +%3,14 / −%0,16
+const fmt = (v, d = 2) => (v == null || isNaN(v) ? "—" : nf(d).format(v).replace(/^-/, "\u2212"));
+const pct = (v, d = 2) => (v == null || isNaN(v) ? "—" : (v > 0 ? "+%" : v < 0 ? "\u2212%" : "%") + nf(d).format(Math.abs(v)));
+const cls = (v) => (v == null || isNaN(v) || v === 0 ? "" : v > 0 ? "up" : "down");
+const big = (v) => {
+  if (v == null) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e12) return fmt(v / 1e12, 2) + " Tn";
+  if (a >= 1e9) return fmt(v / 1e9, 1) + " Mr";
+  if (a >= 1e6) return fmt(v / 1e6, 1) + " Mn";
+  if (a >= 1e4) return fmt(v / 1e3, 1) + " Bin";
+  return fmt(v, 0);
+};
+const sgn = (v, d = 2) => (v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + fmt(v, d));
+const pillCls = (v) => (v > 0 ? "pill pu" : v < 0 ? "pill pd" : "pill");
+// Şirket adları (/api/search) tarayıcıda önbelleklenir; kısa ad: hukuki ekler atılır, Türkçe başlık biçimi
+const nameCache = (() => { try { return JSON.parse(localStorage.getItem("bist-adlar") || "{}"); } catch { return {}; } })();
+async function loadNames(syms) {
+  const miss = [...new Set(syms)].filter((s) => !(s in nameCache)).slice(0, 30);
+  if (!miss.length) return;
+  await Promise.all(miss.map((s) => api("/api/search?q=" + encodeURIComponent(s)).then((r) => { if (r.length) { const h = r.find((c) => c.ticker === s); nameCache[s] = h ? h.name : ""; } }).catch(() => {})));
+  try { localStorage.setItem("bist-adlar", JSON.stringify(nameCache)); } catch {}
+}
+const AD_BUYUK = new Set(["BBVA", "GYO", "BİM", "TAV", "HSBC", "ING", "QNB", "TSKB", "TEB", "ICBC", "GSD", "YKB", "AG", "AŞ"]);
+function shortName(n, keepSuffix) {
+  if (!n) return "";
+  const t = keepSuffix ? String(n).trim() : String(n).trim().replace(/\s+(SANAYİ\s+VE\s+TİCARET\s+|SAN\.?\s*(VE\s*)?TİC\.?\s+|VE\s+TİCARET\s+|TİCARET\s+VE\s+SANAYİ\s+)?(T\.\s*)?A\.\s*[ŞO]\.?$/u, "");
+  return t.split(/\s+/).map((w) => {
+    const u = w.toLocaleUpperCase("tr-TR");
+    if (AD_BUYUK.has(u) || /\d/.test(w) || /^(\p{L}\.)+\p{L}?\.?$/u.test(w)) return u; // A.Ş., T.A.O. gibi kısaltmalar
+    if (u === "VE") return "ve";
+    return w.toLocaleLowerCase("tr-TR").replace(/\p{L}/u, (c) => c.toLocaleUpperCase("tr-TR"));
+  }).join(" ");
+}
+const fxDec = (x) => (x.unit === "₺" && x.last != null && x.last < 100 ? 4 : 2);
+const fxVal = (x) => (x.last == null ? "—" : fmt(x.last, fxDec(x)) + (x.unit === "₺" ? " ₺" : x.unit === "$" ? " $" : ""));
+const norm = (s) => s.toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/Ş/g, "S").replace(/Ğ/g, "G").replace(/Ü/g, "U").replace(/Ö/g, "O").replace(/Ç/g, "C");
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+function toast(msg, ms = 3500) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => (t.style.display = "none"), ms);
+}
+
+// ---------------------------------------------------------------- durum
+let state = { watchlist: [], portfolio: [] };
+let current = { view: "ana", symbol: null, period: "3mo" };
+const quoteCache = {};
+async function saveState() {
+  await api("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
+}
+
+// ---------------------------------------------------------------- grafik
+// Çizgi grafiği (tasarım: Ana sayfa grafikleri). Renkler CSS değişkeniyle verilir, tema değişince kendiliğinden güncellenir.
+// opts: color, dec, suffix ("%" ise önde yazılır), step (basamaklı çizgi)
+const AYK = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const AYU = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+function tParse(t) {
+  const s = String(t ?? "");
+  const d = new Date(/^\d{4}-\d{2}$/.test(s) ? s + "-01" : s);
+  if (isNaN(d)) return null;
+  const u = s.length <= 10 || /[T ]00:00(:00(\.0+)?)?(Z|[+-]00:?00)?$/.test(s); // gün sonu verisi: saat gösterme
+  return { d, ym: /^\d{4}-\d{2}$/.test(s), time: !u, y: u ? d.getUTCFullYear() : d.getFullYear(), m: u ? d.getUTCMonth() : d.getMonth(), day: u ? d.getUTCDate() : d.getDate(), wd: u ? d.getUTCDay() : d.getDay(), h: u ? 0 : d.getHours(), mi: u ? 0 : d.getMinutes() };
+}
+const tLabel = (x, raw) => !x ? String(raw ?? "") : x.ym ? `${AYU[x.m]} ${x.y}` : x.time ? `${x.day} ${AYK[x.m]} ${String(x.h).padStart(2, "0")}:${String(x.mi).padStart(2, "0")}` : `${x.day} ${AYK[x.m]} ${x.y}`;
+function niceStep(range, target = 4) {
+  const raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), fr = raw / mag;
+  return (fr < 1.5 ? 1 : fr < 2.25 ? 2 : fr < 3.5 ? 2.5 : fr < 7 ? 5 : 10) * mag;
+}
+function lineChart(el, points, opts = {}) {
+  el.innerHTML = "";
+  points = (points || []).filter((p) => p && p.v != null && !isNaN(p.v));
+  if (points.length < 2) { el.innerHTML = '<div class="empty">Grafik verisi yok</div>'; return; }
+  const n = points.length, v = points.map((p) => +p.v), dec = opts.dec ?? 2, ts = points.map((p) => tParse(p.t));
+  const fv = (x, d = dec) => (opts.suffix === "%" ? "%" + fmt(x, d) : fmt(x, d) + (opts.suffix || ""));
+  let lo = Math.min(...v), hi = Math.max(...v);
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.02 || 1;
+  lo -= pad; hi += pad;
+  const X = (i) => (i / (n - 1)) * 1000, Y = (p) => 12 + ((hi - p) / (hi - lo)) * 376;
+  const color = opts.color || (v[n - 1] >= v[0] ? "var(--up)" : "var(--down)");
+  let line = "";
+  for (let i = 0; i < n; i++) line += !i ? `M0 ${Y(v[0]).toFixed(1)}` : opts.step ? `H${X(i).toFixed(1)}V${Y(v[i]).toFixed(1)}` : `L${X(i).toFixed(1)} ${Y(v[i]).toFixed(1)}`;
+  const step = niceStep(hi - lo), tdec = Math.min(4, (String(+step.toFixed(6)).split(".")[1] || "").length);
+  let grid = "", ticks = "";
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-6; t += step) {
+    const y = Y(t);
+    if (y < 10 || y > 390) continue;
+    grid += `M0 ${y.toFixed(1)}H1000`;
+    ticks += `<span style="top:${(y / 4).toFixed(2)}%">${fv(t, tdec)}</span>`;
+  }
+  let dates = [];
+  if (ts[0] && ts[n - 1]) {
+    const days = (ts[n - 1].d - ts[0].d) / 864e5;
+    for (let i = 1; i < n; i++) {
+      const a = ts[i - 1], b = ts[i];
+      if (!a || !b || i < n * 0.04 || i > n * 0.96) continue;
+      let lab = null;
+      if (b.time && days < 1.5) { if (b.h !== a.h) lab = String(b.h).padStart(2, "0") + ":00"; }
+      else if (days <= 10) { if (b.day !== a.day) lab = b.day + " " + AYK[b.m]; }
+      else if (days <= 45) { if (b.wd < a.wd) lab = b.day + " " + AYK[b.m]; }
+      else if (days <= 3 * 366) { if (b.m !== a.m) lab = AYK[b.m] + (b.m === 0 ? " " + String(b.y).slice(2) : ""); }
+      else if (b.y !== a.y) lab = String(b.y);
+      if (lab) dates.push({ lab, left: X(i) / 10 });
+    }
+    while (dates.length > 7) dates = dates.filter((_, k) => k % 2 === 0);
+  }
+  el.innerHTML = `<div class="lc">
+    <div class="lc-p"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+      <path class="g" d="${grid || "M0 0"}"/><path d="${line}L1000 400L0 400Z" style="fill:${color};fill-opacity:.1"/>
+      <path class="l" d="${line}" style="stroke:${color}"/><path class="x" d="M0 0"/></svg>
+      <span class="lc-dot" style="background:${color}"></span><div class="lc-tip"></div></div>
+    <div class="lc-ax">${ticks}<b style="top:${(Y(v[n - 1]) / 4).toFixed(2)}%;background:${color}">${fmt(v[n - 1], dec)}</b></div>
+    <div class="lc-d">${dates.map((d) => `<span style="left:${d.left.toFixed(2)}%">${esc(d.lab)}</span>`).join("")}</div><div></div></div>`;
+  const plot = $(".lc-p", el), dot = $(".lc-dot", el), tip = $(".lc-tip", el), xl = $(".x", el);
+  plot.addEventListener("mousemove", (e) => {
+    const r = plot.getBoundingClientRect();
+    if (!r.width) return;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width) * (n - 1))));
+    const lp = X(i) / 10;
+    xl.setAttribute("d", `M${X(i).toFixed(1)} 0V400`);
+    dot.style.cssText = `display:block;left:${lp}%;top:${Y(v[i]) / 4}%;background:${color}`;
+    tip.style.display = "block";
+    tip.style.left = Math.min(72, Math.max(0, lp - 12)) + "%";
+    tip.innerHTML = `${esc(tLabel(ts[i], points[i].t))}<b>${fv(v[i])}</b>`;
+  });
+  plot.addEventListener("mouseleave", () => { xl.setAttribute("d", "M0 0"); dot.style.display = "none"; tip.style.display = "none"; });
+}
+function periodButtons(active, onPick) {
+  const labels = { "1d": "1G", "5d": "1H", "1mo": "1A", "3mo": "3A", "6mo": "6A", "1y": "1Y", "5y": "5Y" };
+  const box = document.createElement("div");
+  box.className = "periods";
+  for (const [k, l] of Object.entries(labels)) {
+    const b = document.createElement("button");
+    b.textContent = l;
+    if (k === active) b.className = "on";
+    b.onclick = () => onPick(k);
+    box.appendChild(b);
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------- üst şerit
+let overviewData = null;
+// BIST seansı 10:00–18:10 (İstanbul saati, hafta içi). Resmî tatiller hesaba katılmaz.
+function seansAcik() {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
+  const g = (t) => (parts.find((x) => x.type === t) || {}).value;
+  const m = (+g("hour") % 24) * 60 + +g("minute");
+  return !["Sat", "Sun"].includes(g("weekday")) && m >= 600 && m < 1090;
+}
+function drawSeans() {
+  const el = $("#seans"), on = seansAcik();
+  el.classList.toggle("acik", on);
+  el.lastElementChild.textContent = on ? "Seans açık" : "Seans kapalı";
+  el.title = "BIST pay piyasası 10:00–18:10 · resmî tatiller hesaba katılmaz";
+}
+// Şerit alt yazıları için faiz/enflasyon geçmişi (sunucuda 1 saat önbellekli /api/macro)
+let stripMacro = null, stripMacroAt = 0;
+async function stripNotes() {
+  if (!stripMacro || Date.now() - stripMacroAt > 30 * 60e3) {
+    stripMacro = await api("/api/macro").catch(() => stripMacro);
+    stripMacroAt = Date.now();
+  }
+  const out = {}, m = stripMacro || {};
+  const pol = (m.policy || []).filter((x) => x.v != null);
+  if (pol.length > 1) {
+    const last = pol[pol.length - 1].v;
+    let i = pol.length - 1;
+    while (i > 0 && pol[i - 1].v === last) i--;
+    if (i > 0) {
+      const bp = Math.round((last - pol[i - 1].v) * 100);
+      const ay = new Date(pol[i].t).toLocaleDateString("tr-TR", { month: "short" });
+      out.policy = `${ay} ${bp > 0 ? "+" : "\u2212"}${Math.abs(bp)} bp`;
+    }
+  }
+  const inf = (m.inflation || []).filter((x) => x.v != null);
+  if (inf.length > 1) {
+    const d = inf[inf.length - 1].v - inf[inf.length - 2].v;
+    out.inflation = `${d >= 0 ? "+" : "\u2212"}${fmt(Math.abs(d), 2)} puan`;
+  }
+  return out;
+}
+const ayAdi = (ym) => {
+  const mm = /^(\d{4})-(\d{2})/.exec(String(ym || ""));
+  return mm ? new Date(+mm[1], +mm[2] - 1, 1).toLocaleDateString("tr-TR", { month: "long" }).replace(/^./, (c) => c.toLocaleUpperCase("tr-TR")) : ym;
+};
+async function loadStrip() {
+  drawSeans();
+  try {
+    const [o, notes] = await Promise.all([api("/api/overview"), stripNotes().catch(() => ({}))]);
+    overviewData = o;
+    if (current.view === "ana") fillHomeHeads();
+    const items = [
+      ...o.indices.map((x) => ({ n: x.name || x.symbol, v: fmt(x.last), p: x.pct, go: () => showChart("index", x.symbol, x.name) })),
+      ...o.fx.map((x) => ({ n: x.name, v: fxVal(x), p: x.pct, go: () => go("kur", null, x.symbol) })),
+      { n: "TCMB Politika Faizi", v: o.policy_rate != null ? "%" + fmt(o.policy_rate, 2) : "—", p: null, note: notes.policy, go: () => go("makro") },
+      { n: "Yıllık TÜFE" + (o.inflation?.period ? " (" + ayAdi(o.inflation.period) + ")" : ""), v: o.inflation?.yearly != null ? "%" + fmt(o.inflation.yearly, 2) : "—", p: null, note: notes.inflation, go: () => go("makro") },
+    ];
+    const strip = $("#strip");
+    strip.innerHTML = "";
+    for (const it of items) {
+      const d = document.createElement("button");
+      d.type = "button";
+      d.className = "t";
+      d.innerHTML = `<span class="n">${esc(it.n)}</span><span class="v"><b>${esc(it.v)}</b>${it.p != null ? `<small class="${cls(it.p)}">${pct(it.p)}</small>` : it.note ? `<small class="not">${esc(it.note)}</small>` : ""}</span>`;
+      d.onclick = it.go;
+      strip.appendChild(d);
+    }
+    $("#status").className = "upd";
+    $("#status").innerHTML = `Güncellendi <b class="m">${esc(o.updated)}</b>`;
+  } catch (e) {
+    $("#status").className = "upd err";
+    $("#status").innerHTML = '<span aria-hidden="true">×</span> Bağlantı hatası';
+  }
+}
+function setNav(v) {
+  for (const b of $("#nav").children) { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-current", b.dataset.v === v ? "page" : "false"); }
+}
+function go(view, symbol, asset) {
+  current.view = view;
+  if (symbol) current.symbol = symbol;
+  if (asset) current.asset = asset;
+  setNav(view);
+  location.hash = view === "hisse" ? "hisse/" + current.symbol : view;
+  window.scrollTo(0, 0);
+  ({ ana: viewHome, hisse: viewStock, portfoy: viewPortfolio, kur: viewFx, makro: viewMacro, yardim: viewHelp, piyasa: viewMarket,
+     tarama: viewScreen, alarmlar: viewAlerts, fonlar: viewFunds, takvim: viewCalendar, grafik: () => {} }[view] || viewHome)();
+}
+
+async function fetchQuotes(symbols) {
+  if (!symbols.length) return [];
+  const qs = await api("/api/quotes?symbols=" + encodeURIComponent(symbols.join(",")));
+  for (const q of qs) quoteCache[q.symbol] = q;
+  return qs;
+}
+
+// ---------------------------------------------------------------- Ana sayfa (tasarım: Main)
+const HOME_PER = [["1mo", "1A"], ["3mo", "3A"], ["6mo", "6A"], ["1y", "1Y"]];
+const PER_LBL = { "1mo": "1 ayda", "3mo": "3 ayda", "6mo": "6 ayda", "1y": "1 yılda" };
+const X_ICON = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const homePanel = (id, title, extra = "") => `<section class="pn hc" aria-labelledby="${id}t">
+  <div class="ph"><div class="hct"><h2 class="h2" id="${id}t">${title}</h2><span class="m hv" id="${id}v">—</span><span class="m hcg" id="${id}c"></span></div>
+  <span class="fl"></span><span class="sub" id="${id}pf"></span><div class="seg sm" role="group" aria-label="${title} grafik dönemi" id="${id}seg"></div>${extra}</div>
+  <div class="chart home" id="${id}ch"><div class="empty">yükleniyor…</div></div></section>`;
+async function viewHome() {
+  current.homeXu = current.homeXu || "3mo";
+  current.homeUs = current.homeUs || "1y";
+  $("#view").innerHTML = `<section class="pn wl" aria-labelledby="wlt">
+      <div class="ph"><h2 class="h2" id="wlt">İZLEME LİSTEM</h2><span class="m sub" id="wlcnt"></span><span class="fl"></span>
+        <span class="sub">Satıra tıkla → hisse sayfası · <span class="m">EKLE</span> / <span class="m">ÇIKAR</span> komutlarıyla düzenle</span></div>
+      <div id="wl"><div class="empty">Fiyatlar yükleniyor…</div></div>
+      <form class="pfoot" id="wlform"><input class="in" id="wladd" placeholder="Sembol ekle (ör. KCHOL)" aria-label="Sembol ekle" autocomplete="off" style="width:220px">
+        <button class="btn" style="height:32px;padding:0 16px">Ekle</button><span class="sub">ya da komut çubuğunda <span class="kbd">EKLE KCHOL</span></span></form>
+    </section>
+    <div class="hg">${homePanel("xu", "BIST 100")}${homePanel("us", "USD/TRY", '<a href="#kur" id="tokur" class="lnk">Tüm kurlar ve emtia →</a>')}</div>`;
+  $("#tokur").onclick = (e) => { e.preventDefault(); go("kur"); };
+  $("#wlform").onsubmit = (e) => { e.preventDefault(); const s = $("#wladd").value.trim(); if (s) run("EKLE " + s); };
+  renderWatchlist();
+  homeChart("xu");
+  homeChart("us");
+  fillHomeHeads();
+}
+function homeChart(id) {
+  const per = id === "xu" ? current.homeXu : current.homeUs;
+  const seg = $("#" + id + "seg");
+  if (!seg) return;
+  seg.innerHTML = HOME_PER.map(([k, l]) => `<button type="button" class="${k === per ? "on" : ""}" aria-pressed="${k === per}" data-k="${k}">${l}</button>`).join("");
+  seg.onclick = (e) => {
+    const b = e.target.closest("button[data-k]");
+    if (!b) return;
+    if (id === "xu") current.homeXu = b.dataset.k; else current.homeUs = b.dataset.k;
+    homeChart(id);
+  };
+  const url = id === "xu" ? `/api/history/index/XU100?period=${per}` : `/api/history/fx/USD?period=${per}`;
+  api(url).then((pts) => {
+    const el = $("#" + id + "ch");
+    if (!el || (id === "xu" ? current.homeXu : current.homeUs) !== per) return;
+    lineChart(el, pts, id === "xu" ? {} : { dec: 4, color: "var(--blue)" });
+    const ok = (pts || []).filter((p) => p.v != null);
+    $("#" + id + "pf").innerHTML = ok.length > 1 ? `${PER_LBL[per]} <span class="m" style="color:var(--text)">${pct((ok[ok.length - 1].v / ok[0].v - 1) * 100)}</span>` : "";
+  }).catch(() => { const el = $("#" + id + "ch"); if (el) el.innerHTML = '<div class="empty">Grafik verisi alınamadı</div>'; });
+}
+function fillHomeHeads() {
+  const o = overviewData;
+  if (!o || !$("#xuv")) return;
+  const xu = o.indices.find((x) => x.symbol === "XU100") || o.indices[0], us = o.fx.find((x) => x.symbol === "USD") || o.fx[0];
+  const put = (id, q, dec) => {
+    if (!q || q.last == null) return;
+    const ch = q.change != null ? q.change : q.pct != null ? q.last - q.last / (1 + q.pct / 100) : null;
+    $("#" + id + "v").textContent = fmt(q.last, dec);
+    const c = $("#" + id + "c");
+    c.className = "m hcg " + cls(q.pct);
+    c.textContent = ch != null ? `${sgn(ch, dec)} · ${pct(q.pct)}` : pct(q.pct);
+  };
+  put("xu", xu, 2);
+  put("us", us, 4);
+}
+
+async function renderWatchlist() {
+  const box = $("#wl");
+  if (!box) return;
+  const cnt = $("#wlcnt");
+  if (cnt) cnt.textContent = state.watchlist.length ? state.watchlist.length + " hisse" : "";
+  if (!state.watchlist.length) {
+    box.innerHTML = '<div class="empty">Liste boş. Örnek: EKLE THYAO ASELS</div>';
+    return;
+  }
+  const [qs] = await Promise.all([fetchQuotes(state.watchlist), loadNames(state.watchlist).catch(() => {})]);
+  if (!$("#wl")) return;
+  const nm = (s) => shortName(nameCache[s]);
+  const rmBtn = (s) => `<button type="button" class="xb" data-rm="${esc(s)}" aria-label="${esc(s)} listeden çıkar" title="Listeden çıkar">${X_ICON}</button>`;
+  const range = (q) => {
+    if (q.low == null || q.high == null) return '<span class="d3">—</span>';
+    const p = q.high > q.low && q.last != null ? Math.max(0, Math.min(100, ((q.last - q.low) / (q.high - q.low)) * 100)) : 50;
+    return `<div class="rg"><span>${fmt(q.low)}</span><span class="rgb"><i style="left:${p.toFixed(1)}%"></i></span><span>${fmt(q.high)}</span></div>`;
+  };
+  box.innerHTML = `<div style="overflow-x:auto"><table class="t wlt"><thead><tr><th scope="col">Sembol</th><th scope="col">Son</th><th scope="col">Değişim</th><th scope="col">%</th>
+    <th scope="col" class="c">Gün aralığı (düşük – yüksek)</th><th scope="col">Hacim</th><th scope="col" class="xc"><span class="sr">İşlem</span></th></tr></thead><tbody>
+    ${qs.map((q) => q.error
+      ? `<tr data-s="${esc(q.symbol)}"><td><span class="sym">${esc(q.symbol)}</span><span class="nm">${esc(nm(q.symbol))}</span></td><td colspan="5" class="d3" style="text-align:left;font-family:var(--font-ui)"><span aria-hidden="true">!</span> Veri alınamadı</td><td class="xc">${rmBtn(q.symbol)}</td></tr>`
+      : `<tr class="click" data-s="${esc(q.symbol)}"><td><span class="sym">${esc(q.symbol)}</span><span class="nm" title="${esc(nameCache[q.symbol] || "")}">${esc(nm(q.symbol))}</span></td>
+        <td class="lp">${fmt(q.last)}</td><td class="${cls(q.change)}">${sgn(q.change)}</td><td><span class="${pillCls(q.pct)}">${pct(q.pct)}</span></td>
+        <td>${range(q)}</td><td class="d2">${big(q.volume)}</td><td class="xc">${rmBtn(q.symbol)}</td></tr>`).join("")}</tbody></table></div>`;
+  box.querySelectorAll("tr.click[data-s]").forEach((tr) => (tr.onclick = (e) => { if (!e.target.closest("[data-rm]")) go("hisse", tr.dataset.s); }));
+  box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); run("ÇIKAR " + b.dataset.rm); }));
+}
+
+// ---------------------------------------------------------------- Hisse sayfası (tasarım: HisseBaslik, HisseGrafik, HisseSekmeler)
+const ICO_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICO_PLUS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICO_BELL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+async function viewStock() {
+  const s = current.symbol;
+  $("#view").innerHTML = `<section class="pn hb" aria-label="${esc(s)} özeti"><div class="hbi">
+      <div class="hb1"><h1 class="hsym">${esc(s)}</h1><span class="hname" id="sname">${esc(nameCache[s] ? shortName(nameCache[s]) : "")}</span></div>
+      <div class="hb2"><div class="hpx"><span class="m hlast" id="slast">…</span><span class="m hchg" id="schg"></span></div><span class="sub" id="swhen"></span></div>
+      <dl class="hdl" id="sdl"></dl>
+      <span class="fl"></span>
+      <div class="hbtn"><button type="button" class="btn2 ib" id="wlbtn"></button><button type="button" class="btn2 ib" id="albtn">${ICO_BELL}Alarm kur</button><button type="button" class="btn" id="trbtn" title="Komut çubuğunu AL ${esc(s)} ile açar">AL / SAT</button></div>
+    </div></section>
+    <section class="pn cpn" id="pro" aria-label="${esc(s)} grafiği"></section>
+    <div class="stk" id="stabcard"></div>`;
+  const wlDraw = () => {
+    const on = state.watchlist.includes(s), b = $("#wlbtn");
+    if (!b) return;
+    b.innerHTML = on ? ICO_CHECK + "İzlemede" : ICO_PLUS + "İzlemeye al";
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.title = on ? "İzleme listesinden çıkar" : "İzleme listesine ekle";
+  };
+  wlDraw();
+  $("#wlbtn").onclick = () => run((state.watchlist.includes(s) ? "ÇIKAR " : "EKLE ") + s).then(wlDraw);
+  $("#albtn").onclick = () => { current.alertPrefill = { symbol: s, kind: "stock", value: quoteCache[s]?.last ? +quoteCache[s].last.toFixed(2) : "" }; go("alarmlar"); };
+  $("#trbtn").onclick = () => setCmd("AL " + s + " ");
+  let openPx = null, q = null;
+  const drawDl = () => {
+    const el = $("#sdl");
+    if (!el) return;
+    const prev = q && q.last != null && q.change != null ? q.last - q.change : null;
+    const items = [["Açılış", fmt(openPx)], ["Yüksek", fmt(q?.high)], ["Hacim", q?.volume != null && q?.last != null ? "≈" + big(q.volume * q.last) + " ₺" : "—"],
+      ["Önceki", fmt(prev)], ["Düşük", fmt(q?.low)], ["Lot", q?.volume != null ? big(q.volume) : "—"]];
+    el.innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd class="m">${v}</dd></div>`).join("");
+  };
+  drawDl();
+  $("#pro").addEventListener("bars", (e) => {
+    const bars = (e.detail && e.detail.bars) || [];
+    if (!bars.length) return;
+    if (!e.detail.intraday) openPx = bars[bars.length - 1].open;
+    else { const day = (t) => Math.floor(t / 86400), last = day(bars[bars.length - 1].time); openPx = (bars.find((b) => day(b.time) === last) || {}).open; }
+    drawDl();
+  });
+  ProChart.mount($("#pro"), "stock", s, s);
+  mountStockTabs($("#stabcard"), s, null);
+  loadNames([s]).then(() => { if ($("#sname") && current.symbol === s && nameCache[s] && !$("#sname").title) $("#sname").textContent = shortName(nameCache[s], true); }).catch(() => {});
+  try {
+    const d = await api("/api/stock/" + s);
+    if (current.symbol !== s || current.view !== "hisse") return;
+    q = d.quote;
+    if (!q.error) quoteCache[s] = q;
+    if (d.name) { $("#sname").textContent = shortName(d.name, true); $("#sname").title = d.name; }
+    mountStockTabs($("#stabcard"), s, d);
+    if (q.error) {
+      $("#slast").textContent = "—";
+      $("#schg").innerHTML = '<span class="d3"><span aria-hidden="true">!</span> Fiyat şu an alınamadı</span>';
+      q = null;
+    } else {
+      $("#slast").innerHTML = `${fmt(q.last)}<small>₺</small>`;
+      $("#schg").className = "m hchg " + cls(q.pct);
+      $("#schg").textContent = `${sgn(q.change)} · ${pct(q.pct)}`;
+      const now = new Date();
+      $("#swhen").textContent = `${now.getDate()} ${AYK[now.getMonth()]} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} · ${seansAcik() ? "seans içi" : "kapanış"} · 15 dk gecikmeli`;
+    }
+    drawDl();
+  } catch (e) {
+    if (!$("#slast")) return;
+    $("#slast").textContent = "—";
+    $("#schg").innerHTML = `<span class="down"><span aria-hidden="true">×</span> ${esc(e.message)}</span>`;
+    if ((current.stockTab || "ozet") === "ozet" && $("#sbody")) $("#sbody").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+// ---------------------------------------------------------------- Portföy (tasarım: Portfoy)
+const PF_TYPES = { AL: ["Sembol", "Adet", true], SAT: ["Sembol", "Adet", false], FONAL: ["Fon kodu", "Pay", true] };
+function viewPortfolio() {
+  current.pfType = current.pfType || "AL";
+  $("#view").innerHTML = `<div class="kpis" id="pfk">${["Toplam değer", "Günlük K/Z", "Toplam K/Z", "Toplam maliyet"].map((l) => `<div class="kpi"><span class="sub">${l}</span><span class="kv0 m">—</span></div>`).join("")}</div>
+    <div class="pfg">
+      <section class="pn pfpos" aria-label="Pozisyonlar"><div id="pf"><div class="empty">yükleniyor…</div></div></section>
+      <div class="pfside">
+        <section class="pn" aria-labelledby="dgt"><div class="ph ph40"><h2 class="h2" id="dgt">DAĞILIM</h2></div><div id="pfalloc" class="pbody"><div class="sub">Portföy boş</div></div></section>
+        <section class="pn" aria-labelledby="ikt"><div class="ph ph40"><h2 class="h2" id="ikt">İŞLEM KAYDET</h2></div>
+          <form id="pfform" class="pbody" autocomplete="off">
+            <div class="seg wide" role="group" aria-label="İşlem türü" id="pft">${[["AL", "Hisse al"], ["SAT", "Hisse sat"], ["FONAL", "Fon ekle"]].map(([k, l]) => `<button type="button" data-t="${k}">${l}</button>`).join("")}</div>
+            <div class="pfi"><label class="lb"><span id="psl">Sembol</span><input class="in" id="ps" required spellcheck="false"></label>
+              <label class="lb"><span id="pql">Adet</span><input class="in" id="pq" inputmode="decimal"></label>
+              <label class="lb" id="pcw"><span>Fiyat</span><input class="in" id="pc" inputmode="decimal"></label></div>
+            <button class="btn">Kaydet</button>
+            <div class="chips sub">Komutla:<span class="kbd">AL ASELS 100 315,00</span><span class="kbd">SAT ASELS 40</span><span class="kbd">FONAL AFA 1000 1,23</span></div>
+            <div class="sub" style="line-height:1.5">Aynı varlığı tekrar eklersen ortalama maliyet kendiliğinden hesaplanır. Fon fiyatları TEFAS'tan günde bir güncellenir. Veriler bu bilgisayardaki veriler.json dosyasında saklanır.</div>
+          </form></section>
+      </div>
+    </div>`;
+  const setType = (t) => {
+    current.pfType = t;
+    const [sl, ql, price] = PF_TYPES[t];
+    $("#pft").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-pressed", b.dataset.t === t); });
+    $("#psl").textContent = sl; $("#pql").textContent = ql;
+    $("#pcw").style.visibility = price ? "visible" : "hidden";
+    $("#pq").required = t !== "SAT"; $("#pc").required = price;
+    $("#ps").placeholder = t === "FONAL" ? "AFA" : "ASELS";
+    $("#pq").placeholder = t === "SAT" ? "boşsa tümü" : t === "FONAL" ? "1000" : "100";
+    $("#pc").placeholder = t === "FONAL" ? "1,23" : "285,50";
+  };
+  $("#pft").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (b) setType(b.dataset.t); };
+  setType(current.pfType);
+  $("#pfform").onsubmit = (e) => {
+    e.preventDefault();
+    const t = current.pfType, sym = $("#ps").value.trim(), q = $("#pq").value.trim(), c = $("#pc").value.trim();
+    run(t === "SAT" ? `SAT ${sym} ${q}`.trim() : `${t} ${sym} ${q} ${c}`);
+  };
+  renderPortfolio();
+}
+async function renderPortfolio() {
+  const pf = state.portfolio;
+  if (!$("#pf")) return;
+  const kpi = (i, html, c = "") => { const el = $("#pfk").children[i].lastElementChild; el.className = "kv0 m " + c; el.innerHTML = html; };
+  if (!pf.length) {
+    $("#pf").innerHTML = '<div class="empty">Portföy boş. Sağdaki formu ya da komutu kullan: AL THYAO 100 285,50 · FONAL AFA 1000 1,23</div>';
+    $("#pfalloc").innerHTML = '<div class="sub">Portföy boş</div>';
+    [0, 1, 2, 3].forEach((i) => kpi(i, "—"));
+    return;
+  }
+  const stockSyms = pf.filter((p) => p.type !== "fund").map((p) => p.symbol), fundSyms = pf.filter((p) => p.type === "fund").map((p) => p.symbol);
+  const [qs, fq] = await Promise.all([fetchQuotes(stockSyms), fundSyms.length ? api("/api/fundquotes?codes=" + fundSyms.join(",")).catch(() => []) : []]);
+  if (!$("#pf")) return;
+  const by = Object.fromEntries(qs.map((q) => [q.symbol, q]));
+  fq.forEach((q) => (by["F:" + q.symbol] = { ...q, change: q.last != null && q.pct != null ? q.last - q.last / (1 + q.pct / 100) : null }));
+  let tv = 0, tc = 0, td = 0;
+  const rows = pf.map((p) => {
+    const q = by[(p.type === "fund" ? "F:" : "") + p.symbol] || {}, last = q.last;
+    const value = last != null ? last * p.qty : null, cost = p.cost; // cost = toplam maliyet
+    const pl = value != null ? value - cost : null;
+    const dayPl = q.change != null ? q.change * p.qty : null;
+    if (value != null) { tv += value; tc += cost; td += dayPl || 0; }
+    return { ...p, name: q.name, last, value, cost, pl, plPct: pl != null ? (pl / cost) * 100 : null, dayPl, pct: q.pct };
+  });
+  rows.sort((a, b) => (b.value || 0) - (a.value || 0));
+  rows.forEach((r) => (r.w = r.value != null && tv ? (r.value / tv) * 100 : null));
+  // Özet kartları
+  kpi(0, `${fmt(tv, 0)} ₺`);
+  kpi(1, `${sgn(td, 0)} ₺ <small>${tv - td ? pct((td / (tv - td)) * 100) : ""}</small>`, cls(td));
+  kpi(2, `${sgn(tv - tc, 0)} ₺ <small>${tc ? pct(((tv - tc) / tc) * 100) : ""}</small>`, cls(tv - tc));
+  kpi(3, `${fmt(tc, 0)} ₺`);
+  // Pozisyon tabloları
+  const qty = (x) => fmt(x, x % 1 ? 2 : 0);
+  const grp = (list) => list.reduce((g, r) => { if (r.value != null) { g.v += r.value; g.c += r.cost; g.d += r.dayPl || 0; } return g; }, { v: 0, c: 0, d: 0 });
+  const rm = (r) => `<button type="button" class="xb" data-rm="${esc(r.symbol)}" aria-label="${esc(r.symbol)} pozisyonunu sil" title="Pozisyonu sil (SAT ${esc(r.symbol)})">${X_ICON}</button>`;
+  const row = (r, fund) => `<tr class="click" data-s="${esc(r.symbol)}" data-t="${fund ? "fund" : "stock"}"><td><span class="sym">${esc(r.symbol)}</span>${fund && r.name ? `<span class="nm fnm" title="${esc(r.name)}">${esc(shortName(r.name))}</span>` : ""}</td>
+    <td>${qty(r.qty)}</td><td class="d2">${fmt(r.cost / r.qty, fund ? 4 : 2)}</td><td>${fmt(r.last, fund ? 4 : 2)}</td><td class="${cls(r.dayPl)}">${sgn(r.dayPl, 0)}</td>
+    <td>${fmt(r.value, 0)}</td><td class="${cls(r.pl)}">${sgn(r.pl, 0)}</td><td class="${cls(r.plPct)}">${pct(r.plPct)}</td><td class="d2">${r.w != null ? "%" + fmt(r.w, 2) : "—"}</td><td class="xc">${rm(r)}</td></tr>`;
+  const section = (list, fund) => {
+    if (!list.length) return "";
+    const g = grp(list), share = tv ? (g.v / tv) * 100 : 0;
+    return `<thead><tr class="sec"><th colspan="10"><span class="h2">${fund ? "FONLAR" : "HİSSELER"}</span><span class="sub">${fund ? "TEFAS · " : ""}${list.length} ${fund ? "fon" : "pozisyon"} · %${fmt(share, 1)}</span></th></tr>
+      <tr><th scope="col">${fund ? "Fon" : "Sembol"}</th><th scope="col">${fund ? "Pay" : "Adet"}</th><th scope="col">Ort. maliyet</th><th scope="col">${fund ? "Fiyat" : "Son"}</th><th scope="col">Günlük</th><th scope="col">Değer</th><th scope="col">Toplam K/Z</th><th scope="col">Getiri</th><th scope="col">Ağırlık</th><th scope="col" class="xc"><span class="sr">İşlem</span></th></tr></thead>
+      <tbody>${list.map((r) => row(r, fund)).join("")}
+      <tr class="tot"><td>${fund ? "Fon" : "Hisse"} toplamı</td><td></td><td class="d2">${fmt(g.c, 0)}</td><td></td><td class="${cls(g.d)}">${sgn(g.d, 0)}</td><td><b>${fmt(g.v, 0)}</b></td>
+        <td class="${cls(g.v - g.c)}">${sgn(g.v - g.c, 0)}</td><td class="${cls(g.v - g.c)}">${g.c ? pct(((g.v - g.c) / g.c) * 100) : "—"}</td><td class="d2">%${fmt(share, 2)}</td><td></td></tr></tbody>`;
+  };
+  const stocks = rows.filter((r) => r.type !== "fund"), funds = rows.filter((r) => r.type === "fund");
+  $("#pf").innerHTML = `<div style="overflow-x:auto"><table class="t pft">${section(stocks, false)}${section(funds, true)}</table></div>`;
+  $("#pf").querySelectorAll("tr[data-s]").forEach((tr) => (tr.onclick = (e) => { if (e.target.closest("[data-rm]")) return; if (tr.dataset.t === "fund") { current.fund = tr.dataset.s; go("fonlar"); } else go("hisse", tr.dataset.s); }));
+  $("#pf").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); run("SAT " + b.dataset.rm); }));
+  // Dağılım
+  const sv = grp(stocks).v, fv = grp(funds).v, sh = tv ? (sv / tv) * 100 : 0, fh = tv ? (fv / tv) * 100 : 0;
+  const mx = Math.max(...rows.map((r) => r.w || 0)) || 1;
+  $("#pfalloc").innerHTML = tv ? `<div class="dbar">${sh ? `<span style="flex:${sh} 1 0;background:var(--blue)"></span>` : ""}${fh ? `<span style="flex:${fh} 1 0;background:var(--orange)"></span>` : ""}</div>
+    <div class="dleg"><span><i style="background:var(--blue)"></i>Hisse <b class="m">%${fmt(sh, 1)}</b></span><span><i style="background:var(--orange)"></i>Fon <b class="m">%${fmt(fh, 1)}</b></span></div>
+    <div class="dlist">${rows.filter((r) => r.w).map((r) => `<div><span class="m">${esc(r.symbol)}</span><span class="dtr"><i style="width:${((r.w / mx) * 100).toFixed(1)}%;background:var(--${r.type === "fund" ? "orange" : "blue"})"></i></span><span class="m d2">%${fmt(r.w, 1)}</span></div>`).join("")}</div>`
+    : '<div class="sub">Fiyatlar alınamadı</div>';
+}
+
+// ---------------------------------------------------------------- Kur & Emtia (tasarım: KurEmtia)
+const FX_GROUPS = [["Döviz", ["USD", "EUR", "GBP"]], ["Değerli metaller", ["gram-altin", "ceyrek-altin", "ons-altin", "gram-gumus"]], ["Enerji", ["BRENT", "WTI"]]];
+const FX_CMD = { USD: "DOLAR", EUR: "EURO", GBP: "STERLİN", "gram-altin": "ALTIN", "ceyrek-altin": "ÇEYREK", "ons-altin": "ONS", "gram-gumus": "GÜMÜŞ", BRENT: "PETROL", WTI: "WTI" };
+const FX_PER = [["1d", "1G"], ["5d", "1H"], ["1mo", "1A"], ["3mo", "3A"], ["6mo", "6A"], ["1y", "1Y"], ["5y", "5Y"]];
+const PER_LBL2 = { "1d": "Bugün", "5d": "1 haftada", "1mo": "1 ayda", "3mo": "3 ayda", "6mo": "6 ayda", "1y": "1 yılda", "5y": "5 yılda" };
+async function viewFx() {
+  const v = $("#view");
+  current.fxSel = current.asset ? { type: "fx", key: current.asset } : current.fxSel || { type: "fx", key: "USD" };
+  current.fxPer = current.fxPer || "1y";
+  v.innerHTML = `<div class="fx">
+      <section class="pn fx-l" aria-labelledby="ket"><div class="ph"><h2 class="h2" id="ket">KUR &amp; EMTİA</h2><span class="sub">satıra tıkla → grafik</span><span class="fl"></span><span class="sub">canlidoviz · doviz.com · Yahoo</span></div>
+        <div id="fxt"><div class="empty">yükleniyor…</div></div>
+        <p class="sub scr-f">₺ fiyatlar Türk piyasası, $ fiyatlar uluslararası fiyattır. Ons altın ve WTI vadeli kontrat fiyatıdır.</p></section>
+      <section class="pn fx-r hc" aria-labelledby="fxn"><div class="ph"><div class="hct"><h2 class="h2" id="fxn">—</h2><span class="m hv" id="fxv"></span><span class="m hcg" id="fxg"></span></div>
+        <span class="fl"></span><span class="sub" id="fxpf"></span><div class="seg sm" role="group" aria-label="Dönem" id="per"></div></div>
+        <div class="chart home" id="fxc"><div class="empty">yükleniyor…</div></div></section>
+    </div>
+    <div class="fx">
+      <section class="pn fx-b" id="bondcard" aria-labelledby="tht"><div class="ph"><h2 class="h2" id="tht">DEVLET TAHVİLİ GETİRİLERİ</h2><span class="sub" id="bondsrc"></span><span class="fl"></span><span class="sub">Komut: <span class="kbd">TAHVİL</span></span></div>
+        <div id="bonds"><div class="empty">yükleniyor…</div></div>
+        <p class="sub scr-f">Getiri düşüşü tahvil fiyatı için olumludur; bu yüzden yeşil gösterilir.</p></section>
+      <section class="pn fx-v" id="viopcard" aria-labelledby="vit"><div class="ph"><h2 class="h2" id="vit">VİOP</h2><div class="seg" role="group" aria-label="Kontrat türü" id="viopc"></div><span class="fl"></span><span class="sub">İş Yatırım · Komut: <span class="kbd">VİOP</span></span></div>
+        <div id="viop"><div class="empty">yükleniyor…</div></div></section>
+    </div>`;
+  let list = [], bonds = [];
+  const drawSel = () => {
+    const sel = current.fxSel, isBond = sel.type === "bond";
+    const pers = isBond ? FX_PER.filter(([k]) => !["1d", "5d"].includes(k)) : FX_PER;
+    if (isBond && !pers.some(([k]) => k === current.fxPer)) current.fxPer = "1y";
+    const p = current.fxPer;
+    $("#fxt").querySelectorAll("[data-k]").forEach((r) => r.classList.toggle("sel", !isBond && r.dataset.k === sel.key));
+    $("#bonds").querySelectorAll("[data-b]").forEach((r) => r.classList.toggle("sel", isBond && r.dataset.b === sel.key));
+    const seg = $("#per");
+    seg.innerHTML = segHtml(pers, p);
+    segBind(seg, (k) => { current.fxPer = k; drawSel(); });
+    let name, val, chg, dec = 2, color = "var(--blue)", url, opts;
+    if (isBond) {
+      const r = bonds.find((x) => x.symbol === sel.key) || { name: sel.key };
+      name = r.name + " getirisi"; val = r.yield != null ? "%" + fmt(r.yield) : "—";
+      const bp = r.change != null ? Math.round(r.change * 100) : null;
+      chg = bp == null ? ["", ""] : [`${bp > 0 ? "+" : bp < 0 ? "−" : ""}${Math.abs(bp)} bp`, bp < 0 ? "up" : bp > 0 ? "down" : ""];
+      color = "var(--accent)"; url = `/api/history/bond/${encodeURIComponent(sel.key)}?period=${p}`; opts = { color, suffix: "%" };
+    } else {
+      const a = list.find((x) => x.symbol === sel.key) || { name: sel.key, unit: "₺" };
+      dec = fxDec(a); name = a.name; val = a.last != null ? fxVal(a) : "—"; chg = [pct(a.pct), cls(a.pct)];
+      url = `/api/history/fx/${encodeURIComponent(sel.key)}?period=${p}`; opts = { dec, color };
+    }
+    $("#fxn").textContent = name.toLocaleUpperCase("tr-TR");
+    $("#fxv").textContent = val;
+    $("#fxg").textContent = chg[0]; $("#fxg").className = "m hcg " + chg[1];
+    $("#fxpf").innerHTML = "";
+    $("#fxc").innerHTML = '<div class="empty">yükleniyor…</div>';
+    api(url).then((pts) => {
+      if (current.fxSel !== sel || current.fxPer !== p || !$("#fxc")) return;
+      lineChart($("#fxc"), pts, opts);
+      const ok = (pts || []).filter((x) => x.v != null);
+      if (ok.length > 1) {
+        const d = isBond ? Math.round((ok[ok.length - 1].v - ok[0].v) * 100) : (ok[ok.length - 1].v / ok[0].v - 1) * 100;
+        $("#fxpf").innerHTML = `${PER_LBL2[p]} <span class="m" style="color:var(--text)">${isBond ? `${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d)} bp` : pct(d)}</span>`;
+      }
+    }).catch(() => { if ($("#fxc")) $("#fxc").innerHTML = '<div class="empty">Grafik verisi alınamadı</div>'; });
+  };
+  const pick = (sel) => { current.fxSel = sel; current.asset = sel.type === "fx" ? sel.key : null; drawSel(); };
+  try { list = await api("/api/fx"); } catch (e) { $("#fxt").innerHTML = `<div class="empty"><span aria-hidden="true">×</span> ${esc(e.message)}</div>`; }
+  if (current.view !== "kur") return;
+  window.FX_LIST = list;
+  const by = Object.fromEntries(list.map((x) => [x.symbol, x]));
+  const known = new Set(FX_GROUPS.flatMap((g) => g[1]));
+  const groups = FX_GROUPS.map(([g, keys]) => [g, keys.filter((k) => by[k])]).concat([["Diğer", list.map((x) => x.symbol).filter((k) => !known.has(k))]]).filter((g) => g[1].length);
+  $("#fxt").innerHTML = `<div class="fxg fxh"><span>Enstrüman</span><span>Son</span><span>Değişim</span></div>` + groups.map(([g, keys]) => `<div class="fxgh">${esc(g)}</div>` + keys.map((k) => {
+    const x = by[k];
+    return `<button type="button" class="fxg fxr" data-k="${esc(k)}"><span class="fxn">${esc(x.name)}<span class="m">${esc(FX_CMD[k] || "")}</span></span><span class="m">${x.error ? '<span class="d3">alınamadı</span>' : fxVal(x)}</span><span><span class="${pillCls(x.pct)}">${pct(x.pct)}</span></span></button>`;
+  }).join("")).join("");
+  $("#fxt").querySelectorAll("[data-k]").forEach((r) => (r.onclick = () => pick({ type: "fx", key: r.dataset.k })));
+  drawSel();
+  // Tahvil
+  api("/api/bonds").then((rows) => {
+    bonds = rows || [];
+    if (!$("#bonds")) return;
+    const src = bonds[0]?.source;
+    $("#bondsrc").textContent = src ? `gösterge · ${src}${bonds[0]?.symbol ? " · satıra tıkla, grafikte açılır" : ""}` : "";
+    if (!bonds.length) { $("#bonds").innerHTML = '<div class="empty"><span aria-hidden="true">!</span> Tahvil verisi alınamadı</div>'; return; }
+    $("#bonds").innerHTML = `<table class="t"><thead><tr><th scope="col">Vade</th><th scope="col">Getiri</th><th scope="col">Günlük</th><th scope="col">Önceki</th></tr></thead><tbody>
+      ${bonds.map((r) => { const bp = r.change != null ? Math.round(r.change * 100) : null; return `<tr class="${r.symbol ? "click" : ""}" ${r.symbol ? `data-b="${esc(r.symbol)}"` : ""}><td style="font-family:var(--font-ui)">${esc(r.name)}</td><td>${r.yield != null ? "%" + fmt(r.yield) : "—"}</td>
+        <td class="${bp == null ? "" : bp < 0 ? "up" : bp > 0 ? "dn" : ""}">${bp == null ? "—" : `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${Math.abs(bp)} bp`}</td><td class="d2">${r.yield != null && r.change != null ? "%" + fmt(r.yield - r.change) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+    $("#bonds").querySelectorAll("[data-b]").forEach((tr) => (tr.onclick = () => { pick({ type: "bond", key: tr.dataset.b }); $("#fxc").scrollIntoView({ behavior: "smooth", block: "center" }); }));
+    if (current.fxSel.type === "bond") drawSel();
+  }).catch(() => { if ($("#bonds")) $("#bonds").innerHTML = '<div class="empty">Tahvil verisi alınamadı</div>'; });
+  // VİOP
+  const drawV = (c) => {
+    current.viopCat = c;
+    const seg = $("#viopc");
+    seg.innerHTML = segHtml([["index", "Endeks"], ["currency", "Döviz"], ["commodity", "Kıymetli maden"], ["stock", "Pay"]], c);
+    segBind(seg, drawV);
+    $("#viop").innerHTML = '<div class="empty">yükleniyor…</div>';
+    api("/api/viop?cat=" + c).then((rows) => $("#viop") && sortableTable($("#viop"), [
+      { key: "contract", label: "Kontrat", left: true, fmt: (v, r) => `<span style="font-family:var(--font-ui)">${esc(v || "")}</span> <span class="m d3" style="font-size:11px">${esc(r.code || "")}</span>` },
+      { key: "price", label: "Son", fmt: (v) => fmt(v, v < 100 ? 4 : 2) },
+      { key: "change", label: "Değişim", fmt: (v) => `<span class="${pillCls(v)}">${pct(v)}</span>` },
+      { key: "volume_tl", label: "Hacim", fmt: (v) => (v ? big(v) + " ₺" : "—"), dim: true },
+      { key: "volume_qty", label: "Kontrat", fmt: (v) => fmt(v, 0), dim: true },
+    ], rows, { sortKey: "volume_tl", empty: "VİOP verisi alınamadı" })).catch(() => { if ($("#viop")) $("#viop").innerHTML = '<div class="empty">VİOP verisi alınamadı</div>'; });
+  };
+  drawV(current.viopCat || "index");
+  if (current.scrollTo) { const t = $("#" + current.scrollTo); current.scrollTo = null; setTimeout(() => t && t.scrollIntoView({ behavior: "smooth" }), 300); }
+}
+
+// ---------------------------------------------------------------- Makro (tasarım: Makro)
+// İki seriyi zamana göre aynı eksende çizer (politika faizi basamaklı, TÜFE çizgi)
+function dualChart(el, series, opts = {}) {
+  const S = series.map((x) => ({ ...x, pts: (x.pts || []).map((p) => ({ t: p.t, x: tParse(p.t), v: +p.v })).filter((p) => p.x && p.v != null && !isNaN(p.v)) })).filter((x) => x.pts.length > 1);
+  if (!S.length) { el.innerHTML = '<div class="empty">Grafik verisi yok</div>'; return; }
+  const all = S.flatMap((x) => x.pts), t0 = Math.min(...all.map((p) => +p.x.d)), t1 = Math.max(...all.map((p) => +p.x.d)) || t0 + 1;
+  let lo = Math.min(...all.map((p) => p.v)), hi = Math.max(...all.map((p) => p.v));
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const X = (d) => ((+d - t0) / (t1 - t0 || 1)) * 1000, Y = (v) => 12 + ((hi - v) / (hi - lo)) * 976;
+  const fv = (v, d = 2) => (opts.suffix === "%" ? "%" + fmt(v, d) : fmt(v, d));
+  const path = (x) => x.pts.map((p, i) => (!i ? `M${X(p.x.d).toFixed(1)} ${Y(p.v).toFixed(1)}` : x.step ? `H${X(p.x.d).toFixed(1)}V${Y(p.v).toFixed(1)}` : `L${X(p.x.d).toFixed(1)} ${Y(p.v).toFixed(1)}`)).join("") + (x.step ? "H1000" : "");
+  const step = niceStep(hi - lo, 5), tdec = Math.min(2, (String(+step.toFixed(6)).split(".")[1] || "").length);
+  let grid = "", ticks = "";
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) { const y = Y(t); if (y < 10 || y > 990) continue; grid += `M0 ${y.toFixed(1)}H1000`; ticks += `<span style="top:${(y / 10).toFixed(2)}%">${fv(t, tdec)}</span>`; }
+  const years = (t1 - t0) / (365.25 * 864e5), dates = [];
+  const d = new Date(t0); d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0);
+  for (; +d <= t1; d.setUTCMonth(d.getUTCMonth() + 1)) {
+    const m = d.getUTCMonth(), lp = X(d) / 10;
+    if (lp < 3 || lp > 97) continue;
+    if (years > 2.5 ? m === 0 : years > 1.2 ? m % 3 === 0 : true) dates.push({ lab: years > 2.5 ? String(d.getUTCFullYear()) : AYK[m] + (m === 0 ? " " + String(d.getUTCFullYear()).slice(2) : ""), left: lp });
+  }
+  const shown = dates.length > 8 ? dates.filter((_, k) => k % 2 === 0) : dates;
+  const ends = S.map((x) => ({ c: x.color, v: x.pts[x.pts.length - 1].v, y: Y(x.pts[x.pts.length - 1].v) / 10 })).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 4.5) ends[k].y = ends[k - 1].y + 4.5; // etiketler üst üste binmesin
+  el.innerHTML = `<div class="lc dual"><div class="lc-p"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path class="g" d="${grid || "M0 0"}"/>
+      ${S.map((x) => `<path class="l" d="${path(x)}" style="stroke:${x.color}"/>`).join("")}<path class="x" d="M0 0"/></svg><div class="lc-tip"></div></div>
+    <div class="lc-ax">${ticks}${ends.map((e) => `<b class="end" style="top:${e.y.toFixed(2)}%"><i style="background:${e.c}"></i>${fv(e.v)}</b>`).join("")}</div>
+    <div class="lc-d">${shown.map((x) => `<span style="left:${x.left.toFixed(2)}%">${esc(x.lab)}</span>`).join("")}</div><div></div></div>`;
+  const plot = $(".lc-p", el), tip = $(".lc-tip", el), xl = $(".x", el);
+  plot.onmousemove = (e) => {
+    const r = plot.getBoundingClientRect(), tt = t0 + ((e.clientX - r.left) / r.width) * (t1 - t0);
+    const vals = S.map((x) => { let best = x.pts[0]; for (const p of x.pts) { if (+p.x.d <= tt) best = p; else break; } return [x, best]; });
+    const lp = X(tt) / 10;
+    xl.setAttribute("d", `M${(lp * 10).toFixed(1)} 0V1000`);
+    tip.style.display = "flex";
+    tip.style.left = Math.min(70, Math.max(0, lp - 12)) + "%";
+    tip.innerHTML = `<span>${esc(tLabel(tParse(new Date(tt).toISOString().slice(0, 10))))}</span>` + vals.map(([x, p]) => `<span><span class="sw" style="border-top:2px solid ${x.color}"></span>${esc(x.name)} <b>${fv(p.v)}</b></span>`).join("");
+  };
+  plot.onmouseleave = () => { xl.setAttribute("d", "M0 0"); tip.style.display = "none"; };
+}
+async function viewMacro() {
+  current.macroPer = current.macroPer || "3y";
+  current.macroUsd = current.macroUsd || "1y";
+  $("#view").innerHTML = `<div class="kpis" id="mk">${["TCMB politika faizi", "Yıllık TÜFE", "Aylık TÜFE", "USD/TRY"].map((l) => `<div class="kpi"><span class="sub">${l}</span><span class="kv0 m">—</span><span class="sub ks"></span></div>`).join("")}</div>
+    <div class="mc">
+      <section class="pn mc-l" aria-labelledby="fzt"><div class="ph"><h2 class="h2" id="fzt">POLİTİKA FAİZİ VE YILLIK ENFLASYON</h2>
+        <span class="lg"><span class="sw" style="border-top:2px solid var(--orange)"></span>Politika faizi</span><span class="lg"><span class="sw" style="border-top:2px solid var(--blue)"></span>Yıllık TÜFE</span><span class="fl"></span>
+        <div class="seg" role="group" aria-label="Dönem" id="mper"></div></div>
+        <div class="chart home mchart" id="mpi"><div class="empty">yükleniyor…</div></div>
+        <p class="sub scr-f" id="mreal">Kaynak: TCMB, TÜİK.</p></section>
+      <section class="pn mc-r" aria-labelledby="udt"><div class="ph"><h2 class="h2" id="udt">USD/TRY</h2><span class="sub" id="mupf"></span><span class="fl"></span><div class="seg" role="group" aria-label="Dönem" id="muper"></div></div>
+        <div class="chart home mchart" id="mu"><div class="empty">yükleniyor…</div></div></section>
+    </div>`;
+  const kpi = (i, v, sub) => { const k = $("#mk").children[i]; k.querySelector(".kv0").innerHTML = v; k.querySelector(".ks").innerHTML = sub || ""; };
+  let m = {};
+  try { m = await api("/api/macro"); } catch (e) { toast("Makro verisi alınamadı: " + e.message); }
+  if (current.view !== "makro") return;
+  const pol = (m.policy || []).filter((x) => x.v != null), inf = (m.inflation || []).filter((x) => x.v != null), o = overviewData;
+  // Özet kartları
+  if (pol.length) {
+    const last = pol[pol.length - 1].v; let i = pol.length - 1;
+    while (i > 0 && pol[i - 1].v === last) i--;
+    const bp = i > 0 ? Math.round((last - pol[i - 1].v) * 100) : null, dd = tParse(pol[i].t);
+    kpi(0, "%" + fmt(o?.policy_rate ?? last), bp != null && dd ? `${dd.day} ${AYK[dd.m]} ${dd.y}'de ${bp > 0 ? "+" : "−"}${Math.abs(bp)} bp` : "");
+  }
+  if (inf.length) {
+    const L = inf[inf.length - 1], P = inf[inf.length - 2], lm = tParse(L.t), pm = P && tParse(P.t);
+    $("#mk").children[1].querySelector(".sub").textContent = "Yıllık TÜFE" + (lm ? " · " + AYU[lm.m] : "");
+    $("#mk").children[2].querySelector(".sub").textContent = "Aylık TÜFE" + (lm ? " · " + AYU[lm.m] : "");
+    kpi(1, "%" + fmt(L.v), P ? `${pm ? AYU[pm.m] : "Önceki"} %${fmt(P.v)} · TÜİK` : "TÜİK");
+    kpi(2, L.m != null ? "%" + fmt(L.m) : "—", P && P.m != null ? `${pm ? AYU[pm.m] : "Önceki"} %${fmt(P.m)}` : "");
+  }
+  const usdQ = o?.fx?.find((x) => x.symbol === "USD"), usd = (m.usd || []).filter((x) => x.v != null);
+  if (usdQ?.last != null || usd.length) {
+    const lastU = usdQ?.last ?? usd[usd.length - 1].v, y = String(new Date().getFullYear()), first = usd.find((x) => String(x.t).startsWith(y));
+    kpi(3, fmt(lastU, 4), first ? `Yılbaşından <span class="m" style="color:var(--text)">${pct((lastU / first.v - 1) * 100, 1)}</span>` : usd.length ? `1 yılda <span class="m" style="color:var(--text)">${pct((lastU / usd[0].v - 1) * 100, 1)}</span>` : "");
+  }
+  // Faiz + enflasyon grafiği
+  const drawPI = () => {
+    const seg = $("#mper");
+    seg.innerHTML = segHtml([["1y", "1Y"], ["3y", "3Y"], ["5y", "5Y"]], current.macroPer);
+    segBind(seg, (k) => { current.macroPer = k; drawPI(); });
+    const yrs = { "1y": 1, "3y": 3, "5y": 5 }[current.macroPer], from = new Date(); from.setFullYear(from.getFullYear() - yrs);
+    const cut = (arr) => arr.filter((x) => { const d = tParse(x.t); return d && d.d >= from; });
+    // Basamaklı seri: dönem başında geçerli olan oranı da başa ekle (son değişiklik eski olsa bile çizgi görünsün)
+    const cutStep = (arr) => {
+      const inside = cut(arr), before = arr.filter((x) => { const d = tParse(x.t); return d && d.d < from; }).pop();
+      const head = before ? [{ t: from.toISOString().slice(0, 10), v: before.v }] : [];
+      const out = head.concat(inside);
+      if (out.length === 1) out.push({ t: new Date().toISOString().slice(0, 10), v: out[0].v });
+      return out;
+    };
+    dualChart($("#mpi"), [{ name: "Politika faizi", pts: cutStep(pol), color: "var(--orange)", step: true }, { name: "Yıllık TÜFE", pts: cut(inf), color: "var(--blue)" }], { suffix: "%" });
+  };
+  drawPI();
+  if (pol.length && inf.length) {
+    const real = pol[pol.length - 1].v - inf[inf.length - 1].v;
+    $("#mreal").innerHTML = `Reel faiz (politika faizi − yıllık enflasyon) bugün <span class="m" style="color:var(--text)">${real > 0 ? "+" : real < 0 ? "−" : ""}${fmt(Math.abs(real), 2)} puan</span>. Kaynak: TCMB, TÜİK.`;
+  }
+  // USD/TRY
+  const drawU = () => {
+    const seg = $("#muper"), p = current.macroUsd;
+    seg.innerHTML = segHtml([["1y", "1Y"], ["5y", "5Y"]], p);
+    segBind(seg, (k) => { current.macroUsd = k; drawU(); });
+    const show = (pts) => {
+      if (!$("#mu") || current.macroUsd !== p) return;
+      lineChart($("#mu"), pts, { dec: 4, color: "var(--blue)" });
+      const ok = (pts || []).filter((x) => x.v != null);
+      $("#mupf").innerHTML = ok.length > 1 ? `${PER_LBL2[p]} <span class="m" style="color:var(--text)">${pct((ok[ok.length - 1].v / ok[0].v - 1) * 100, 1)}</span>` : "";
+    };
+    if (p === "1y" && usd.length) show(usd);
+    else api(`/api/history/fx/USD?period=${p}`).then(show).catch(() => { if ($("#mu")) $("#mu").innerHTML = '<div class="empty">Grafik verisi alınamadı</div>'; });
+  };
+  drawU();
+}
+
+function showChart(kind, symbol, name) {
+  current.view = "grafik";
+  setNav("");
+  const v = $("#view");
+  if (kind === "index") {
+    v.innerHTML = `<section class="pn cpn" id="pro" aria-label="${esc(name || symbol)} grafiği"></section>`;
+    return ProChart.mount($("#pro"), "index", symbol, name || symbol);
+  }
+  v.innerHTML = `<section class="pn hc"><div class="ph"><h2 class="h2">${esc((name || symbol).toLocaleUpperCase("tr-TR"))}</h2><span class="fl"></span><span id="per"></span></div><div class="chart home" id="gc" style="height:440px"></div></section>`;
+  const draw = (p) => {
+    $("#per").innerHTML = "";
+    $("#per").appendChild(periodButtons(p, draw));
+    api(`/api/history/${kind}/${encodeURIComponent(symbol)}?period=${p}`).then((pts) => lineChart($("#gc"), pts, { dec: kind === "fx" ? 4 : 2, intraday: p === "1d" || p === "5d" }));
+  };
+  draw(kind === "fx" ? "1y" : "3mo");
+}
+
+// ---------------------------------------------------------------- Yardım (tasarım: Yardim)
+const HELP_GROUPS = [
+  ["Gezinme", [["THYAO", "Hisse sayfasını açar (yalnızca sembol yeterli; uzun hali H THYAO)"], ["A · ANA", "Ana ekran"], ["PİYASA · TARAMA · TEKNİK", "Isı haritası, temel ve teknik tarama"], ["ALARMLAR · FONLAR · TAKVİM", "İlgili sayfaya gider"], ["KUR · TAHVİL · VİOP · M (MAKRO)", "Kur & Emtia sayfası ve bölümleri, makro veriler"], ["P · PORTFÖY", "Portföy sayfası"], ["YENİLE", "Tüm fiyatları yeniden çeker"]]],
+  ["İzleme listesi", [["EKLE ASELS GARAN", "Listeye bir ya da daha çok hisse ekler"], ["ÇIKAR ASELS", "Listeden çıkarır"]]],
+  ["Portföy", [["AL THYAO 100 285,50", "100 adet, 285,50 ₺ maliyetle ekler; varsa ortalamayı günceller"], ["SAT THYAO 40", "40 adet düşer; adet yazmazsan pozisyonu siler"], ["FONAL AFA 1000 1,23", "TEFAS fonu ekler (kod, pay, birim maliyet)"]]],
+  ["Alarm", [["ALARM THYAO > 320", "Fiyat 320'nin üstüne çıkınca"], ["ALARM THYAO < 300", "Fiyat 300'ün altına inince"], ["ALARM THYAO %5", "Günlük hareket %5'i geçince"]]],
+  ["Hisse sekmeleri", [["MALİ · ANALİST · TEMETTÜ THYAO", "Sekmeyi doğrudan açar"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
+  ["Karşılaştırma ve grafikler", [["KARŞILAŞTIR THYAO PGSUS XU100 USD", "Yüzde getiri grafiği"], ["DOLAR · EURO · STERLİN", "Kur grafikleri"], ["ALTIN · ÇEYREK · ONS · GÜMÜŞ · PETROL · WTI", "Emtia grafikleri"], ["XU100 · XU030", "Endeks grafiği (indikatör ve çizim araçlarıyla)"]]],
+  ["Klavye", [["/  ·  Ctrl+K", "Komut çubuğuna git"], ["↑ ↓ · Tab · Enter · Esc", "Önerilerde gez, tamamla, çalıştır, temizle"], ["Esc (komut dışında)", "Ana ekrana döner"]]],
+];
+// /api/tani anahtarlarını "Kaynak" ve "Veri" olarak ayır
+const SRC_PREFIX = ["Borsa İstanbul", "İş Yatırım", "TradingView", "Yahoo", "KAP", "TCMB", "TEFAS", "doviz.com", "canlidoviz", "hedeffiyat.com.tr", "hedeffiyat", "TÜİK", "Analist"];
+function srcSplit(k) {
+  const known = (x) => SRC_PREFIX.find((p) => x.toLocaleLowerCase("tr-TR").startsWith(p.toLocaleLowerCase("tr-TR")));
+  const m = /^(.+?)\s*\((.+)\)$/.exec(k);
+  if (m && known(m[2])) return [m[2], m[1]]; // "Tahvil (TradingView TVC)"
+  const base = m ? m[1] : k, extra = m ? ` (${m[2]})` : "";
+  const p = known(base);
+  if (!p) return [k, ""];
+  const rest = (base.slice(p.length).trim() + extra).trim();
+  return [p, rest ? rest.charAt(0).toLocaleUpperCase("tr-TR") + rest.slice(1) : ""];
+}
+function viewHelp() {
+  $("#view").innerHTML = `<div class="hp">
+    <section class="pn hp-l" aria-labelledby="kmt"><div class="ph"><h2 class="h2" id="kmt">KOMUTLAR</h2><span class="sub"><span class="kbd">/</span> komut çubuğuna gider · büyük/küçük harf ve Türkçe karakter fark etmez</span></div>
+      <div class="hp-c">${HELP_GROUPS.map(([g, items]) => `<div class="sgg">${esc(g)}</div>` + items.map(([c, d]) => `<div class="hp-r"><span class="m">${esc(c)}</span><span>${esc(d)}</span></div>`).join("")).join("")}</div>
+      <p class="sub scr-f">Ondalık için virgül ya da nokta kullanabilirsin. Grafikte Mum/Çizgi, SMA 20/50/200, EMA 20, Bollinger, Hacim, RSI, MACD ve yatay/trend çizim araçları var.</p></section>
+    <section class="pn hp-r2" aria-labelledby="vkt"><div class="ph"><h2 class="h2" id="vkt">VERİ KAYNAKLARI</h2><span class="sub">resmi kaynaklar öncelikli · biri çalışmazsa yedeği kullanılır</span></div>
+      <div class="hp-s"><button type="button" class="btn" id="tanib">Kontrol et</button><span id="tanis" class="hp-sum"><span class="sub">Her kaynağın şu an çalışıp çalışmadığını test eder (10–30 saniye sürer).</span></span><span class="fl"></span><span class="sub" id="tanit"></span></div>
+      <div id="tani"></div>
+      <p class="sub scr-f">Aynı bilgi tarayıcıda <span class="m" style="color:var(--text2)">http://127.0.0.1:8765/api/tani</span> adresinde de var. TradingView çalışmazsa fiyatlar kendiliğinden Yahoo Finance'ten alınır. Fiyatlar yaklaşık 15 dakika gecikmelidir; yatırım tavsiyesi değildir.</p></section>
+  </div>`;
+  $("#tanib").onclick = async () => {
+    const btn = $("#tanib");
+    btn.disabled = true; btn.textContent = "Test ediliyor…";
+    $("#tani").innerHTML = '<div class="empty">Kaynaklar test ediliyor…</div>';
+    const t0 = performance.now();
+    try {
+      const r = await api("/api/tani");
+      if (!$("#tani")) return;
+      const errs = r["son hatalar"] || {};
+      delete r["son hatalar"];
+      const list = Object.entries(r), ok = list.filter(([, v]) => v.ok).length, bad = list.length - ok;
+      const now = new Date();
+      $("#tanit").textContent = `Son kontrol ${now.getDate()} ${AYK[now.getMonth()]} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} · ${fmt((performance.now() - t0) / 1000, 1)} sn`;
+      $("#tanis").innerHTML = `<span><span aria-hidden="true" class="up">✓</span> ${ok} çalışıyor</span>${bad ? `<span><span aria-hidden="true" class="dn">×</span> ${bad} çalışmıyor</span>` : ""}`;
+      $("#tani").innerHTML = `<div style="overflow-x:auto"><table class="t tani"><thead><tr><th scope="col">Kaynak</th><th scope="col" style="text-align:left">Veri</th><th scope="col" style="text-align:left">Durum</th><th scope="col" style="text-align:left">Ayrıntı</th></tr></thead><tbody>
+        ${list.map(([k, v]) => { const [src, data] = srcSplit(k); return `<tr><td style="font-family:var(--font-ui)">${esc(src)}</td><td style="text-align:left;font-family:var(--font-ui)" class="d2">${esc(data)}</td>
+          <td style="text-align:left;font-family:var(--font-ui)">${v.ok ? '<span class="up"><span aria-hidden="true" class="m">✓</span> Çalışıyor</span>' : '<span class="dn"><span aria-hidden="true" class="m">×</span> Çalışmıyor</span>'}</td>
+          <td class="d3 tani-x" title="${esc(v.ok ? v.ornek : v.hata)}">${esc(v.ok ? v.ornek : v.hata)}</td></tr>`; }).join("")}</tbody></table></div>
+        ${Object.keys(errs).length ? `<div class="sub" style="padding:10px 14px"><span aria-hidden="true" style="color:var(--accentText)">!</span> Son hatalar: ${Object.entries(errs).map(([k, v]) => esc(k + ": " + v)).join(" · ")}</div>` : ""}`;
+    } catch (e) { if ($("#tani")) $("#tani").innerHTML = `<div class="empty"><span class="dn"><span aria-hidden="true">×</span> ${esc(e.message)}</span></div>`; }
+    finally { if ($("#tanib")) { $("#tanib").disabled = false; $("#tanib").textContent = "Kontrol et"; } }
+  };
+}
+
+// ---------------------------------------------------------------- komutlar
+const parseNum = (s) => parseFloat(String(s).replace(/\./g, (m, i, str) => (str.includes(",") ? "" : ".")).replace(",", "."));
+async function run(text) {
+  const raw = text.trim();
+  if (!raw) return;
+  const parts = raw.split(/\s+/);
+  const cmd = norm(parts[0]);
+  const args = parts.slice(1).map((a) => norm(a).replace(/\.IS$/, ""));
+  try {
+    switch (cmd) {
+      case "A": case "ANA": return go("ana");
+      case "P": case "PORTFOY": return go("portfoy");
+      case "M": case "MAKRO": return go("makro");
+      case "?": case "YARDIM": case "HELP": return go("yardim");
+      case "KUR": case "EMTIA": return go("kur");
+      case "DOLAR": case "USD": return go("kur", null, "USD");
+      case "EURO": case "EUR": return go("kur", null, "EUR");
+      case "STERLIN": case "GBP": return go("kur", null, "GBP");
+      case "ALTIN": return go("kur", null, "gram-altin");
+      case "CEYREK": return go("kur", null, "ceyrek-altin");
+      case "ONS": return go("kur", null, "ons-altin");
+      case "GUMUS": return go("kur", null, "gram-gumus");
+      case "PETROL": case "BRENT": return go("kur", null, "BRENT");
+      case "WTI": return go("kur", null, "WTI");
+      case "XU100": case "XU030": case "BIST": case "BIST100": return showChart("index", cmd === "XU030" ? "XU030" : "XU100", cmd === "XU030" ? "BIST 30" : "BIST 100");
+      case "YENILE": Object.keys(quoteCache).forEach((k) => delete quoteCache[k]); await loadStrip(); return go(current.view === "grafik" ? "ana" : current.view);
+      case "H": case "HISSE": if (!args[0]) throw new Error("Sembol yaz: H THYAO"); current.stockTab = "ozet"; return go("hisse", args[0]);
+      case "PIYASA": case "HM": case "ISI": case "HARITA": return go("piyasa");
+      case "TARAMA": case "EQS": current.screenTab = "temel"; return go("tarama");
+      case "TEKNIK": case "SCAN": current.screenTab = "teknik"; return go("tarama");
+      case "KARSILASTIR": case "CMP": current.screenTab = "karsilastir"; if (args.length) current.cmpSyms = args.slice(0, 8); return go("tarama");
+      case "ALARMLAR": return go("alarmlar");
+      case "ALARM": {
+        if (!args[0]) return go("alarmlar");
+        const sym = args[0], rest = parts.slice(2).join("").replace(/\s/g, "");
+        let cond = null, val = null;
+        if (/^%/.test(rest) || /%$/.test(rest)) { cond = "move"; val = parseNum(rest.replace(/%/g, "")); }
+        else if (/^[>≥]/.test(rest)) { cond = "above"; val = parseNum(rest.slice(1)); }
+        else if (/^[<≤]/.test(rest)) { cond = "below"; val = parseNum(rest.slice(1)); }
+        else if (rest) {
+          val = parseNum(rest);
+          const q = (await fetchQuotes([sym]))[0];
+          if (!q || q.last == null) throw new Error(sym + " fiyatı alınamadı; > veya < ile yön belirt");
+          cond = val >= q.last ? "above" : "below";
+        }
+        if (!cond || isNaN(val)) { current.alertPrefill = { symbol: sym, kind: "stock" }; return go("alarmlar"); }
+        const kind = CMP_FX[sym] ? "fx" : /^X[A-Z0-9]{4}$/.test(sym) ? "index" : "stock";
+        await api("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: kind === "fx" ? CMP_FX[sym] : sym, kind, cond, value: val }) });
+        toast(`Alarm kuruldu: ${sym} ${cond === "move" ? "günlük %" + val : (cond === "above" ? "> " : "< ") + val}`);
+        if (current.view === "alarmlar") renderAlerts();
+        return;
+      }
+      case "FONLAR": return go("fonlar");
+      case "FON": if (args[0]) current.fund = args[0]; return go("fonlar");
+      case "TAKVIM": case "ECO": return go("takvim");
+      case "TAHVIL": current.scrollTo = "bondcard"; return go("kur");
+      case "VIOP": current.scrollTo = "viopcard"; return go("kur");
+      case "MALI": case "FA": case "ANALIST": case "ANR": case "TEMETTU": case "DVD": case "ORTAKLIK": case "NOT": case "NOTLAR": {
+        const tab = { MALI: "mali", FA: "mali", ANALIST: "analist", ANR: "analist", TEMETTU: "temettu", DVD: "temettu", ORTAKLIK: "ortaklik", NOT: "not", NOTLAR: "not" }[cmd];
+        const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
+        if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
+        current.stockTab = tab;
+        return go("hisse", sym);
+      }
+      case "EKLE": {
+        if (!args.length) throw new Error("Örnek: EKLE THYAO ASELS");
+        const added = args.filter((s) => !state.watchlist.includes(s));
+        state.watchlist.push(...added);
+        await saveState();
+        toast(added.length ? added.join(", ") + " listeye eklendi" : "Zaten listede");
+        if (current.view === "ana") renderWatchlist();
+        return;
+      }
+      case "CIKAR": case "SIL": {
+        state.watchlist = state.watchlist.filter((s) => !args.includes(s));
+        await saveState();
+        toast(args.join(", ") + " listeden çıkarıldı");
+        if (current.view === "ana") renderWatchlist();
+        return;
+      }
+      case "AL": case "FONAL": {
+        const type = cmd === "FONAL" ? "fund" : "stock";
+        const [s, q, c] = [args[0], parseNum(parts[2]), parseNum(parts[3])];
+        if (!s || !(q > 0) || !(c > 0)) throw new Error(type === "fund" ? "Örnek: FONAL AFA 1000 1,23  (fon kodu adet birim maliyet)" : "Örnek: AL THYAO 100 285,50  (sembol adet maliyet)");
+        const ex = state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === type);
+        if (ex) { ex.cost = ex.cost + q * c; ex.qty += q; } else state.portfolio.push({ symbol: s, qty: q, cost: q * c, type });
+        // cost alanı toplam maliyettir; ekranda ortalama = cost / qty
+        await saveState();
+        toast(`${s}: ${fmt(q, 0)} adet eklendi`);
+        return go("portfoy");
+      }
+      case "SAT": {
+        const s = args[0], q = parts[2] ? parseNum(parts[2]) : null;
+        const ex = state.portfolio.find((p) => p.symbol === s);
+        if (!ex) throw new Error(s + " portföyde yok");
+        if (q && q < ex.qty) { ex.cost *= (ex.qty - q) / ex.qty; ex.qty -= q; toast(`${s}: ${fmt(q, 0)} adet düşüldü`); }
+        else { state.portfolio = state.portfolio.filter((p) => p !== ex); toast(s + " portföyden silindi"); }
+        await saveState();
+        return go("portfoy");
+      }
+      default:
+        if (/^[A-Z0-9]{3,6}$/.test(cmd) && !args.length) return go("hisse", cmd);
+        throw new Error(`"${raw}" anlaşılmadı. YARDIM yaz.`);
+    }
+  } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- komut çubuğu ve öneriler
+const input = $("#cmd"), sugg = $("#sugg");
+// [komut, değerler, açıklama, örnek, zorunlu değer sayısı]  · "…" ile biten değer birden çok kez yazılabilir.
+// Bu liste yalnızca öneri ve ipucu içindir; komutları çalıştıran run() aynı kaldı.
+const COMMANDS = [
+  ["EKLE", ["SEMBOL…"], "İzleme listesine bir ya da daha çok hisse ekler", "EKLE ASELS GARAN", 1],
+  ["ÇIKAR", ["SEMBOL…"], "İzleme listesinden çıkarır", "ÇIKAR ASELS", 1],
+  ["AL", ["SEMBOL", "ADET", "FİYAT"], "Portföye hisse alımı kaydeder; ortalama maliyet güncellenir", "AL THYAO 100 285,50", 3],
+  ["SAT", ["SEMBOL", "ADET"], "Portföyden hisse düşer; adet yazmazsan tamamı düşer", "SAT THYAO 40", 1],
+  ["FONAL", ["FON", "ADET", "FİYAT"], "Portföye TEFAS fonu ekler", "FONAL AFA 1000 1,23", 3],
+  ["ALARM", ["SEMBOL", "KOŞUL"], "Fiyat ya da günlük hareket alarmı kurar", "ALARM THYAO > 320", 2],
+  ["KARŞILAŞTIR", ["SEMBOL…"], "Yüzde getiri grafiği; hisse, endeks, kur ve emtia", "KARŞILAŞTIR THYAO PGSUS XU100 USD", 0],
+  ["H", ["SEMBOL"], "Hisse sayfasını açar (sembolü tek başına yazmak da olur)", "H THYAO", 1],
+  ["MALİ", ["SEMBOL"], "Mali tablolar sekmesini açar", "MALİ ASELS", "h"],
+  ["ANALİST", ["SEMBOL"], "Analist hedeflerini açar", "ANALİST ASELS", "h"],
+  ["TEMETTÜ", ["SEMBOL"], "Temettü ve sermaye artırımları", "TEMETTÜ ASELS", "h"],
+  ["ORTAKLIK", ["SEMBOL"], "Ortaklık yapısı", "ORTAKLIK ASELS", "h"],
+  ["NOT", ["SEMBOL"], "Notlarım sekmesini açar", "NOT ASELS", "h"],
+  ["FON", ["FON"], "Fon ayrıntısını açar", "FON AFA", 0],
+  ["ANA", [], "Ana sayfa", "ANA"], ["PORTFÖY", [], "Portföy sayfası", "PORTFÖY"],
+  ["PİYASA", [], "Isı haritası, yükselen ve düşenler, sektörler", "PİYASA"], ["TARAMA", [], "Temel tarama", "TARAMA"], ["TEKNİK", [], "Teknik tarama", "TEKNİK"],
+  ["ALARMLAR", [], "Alarmlar sayfası", "ALARMLAR"], ["KUR", [], "Kur ve emtia", "KUR"], ["TAHVİL", [], "Devlet tahvili faizleri", "TAHVİL"],
+  ["VİOP", [], "Vadeli kontratlar", "VİOP"], ["FONLAR", [], "TEFAS fonları", "FONLAR"], ["MAKRO", [], "Faiz ve enflasyon", "MAKRO"],
+  ["TAKVİM", [], "Ekonomik takvim", "TAKVİM"], ["YARDIM", [], "Komutlar ve veri kaynakları", "YARDIM"], ["YENİLE", [], "Fiyatları yeniden çeker", "YENİLE"],
+  ["DOLAR", [], "USD/TRY grafiği", "DOLAR"], ["EURO", [], "EUR/TRY grafiği", "EURO"], ["STERLİN", [], "GBP/TRY grafiği", "STERLİN"],
+  ["ALTIN", [], "Gram altın grafiği", "ALTIN"], ["ÇEYREK", [], "Çeyrek altın grafiği", "ÇEYREK"], ["ONS", [], "Ons altın ($)", "ONS"],
+  ["GÜMÜŞ", [], "Gram gümüş grafiği", "GÜMÜŞ"], ["PETROL", [], "Brent petrol grafiği", "PETROL"], ["WTI", [], "WTI petrol ($)", "WTI"],
+  ["XU100", [], "BIST 100 grafiği", "XU100"], ["XU030", [], "BIST 30 grafiği", "XU030"],
+];
+const CMD_ALIAS = { HISSE: "H", SIL: "ÇIKAR", CMP: "KARŞILAŞTIR", FA: "MALİ", ANR: "ANALİST", DVD: "TEMETTÜ", NOTLAR: "NOT", EQS: "TARAMA", SCAN: "TEKNİK", P: "PORTFÖY", M: "MAKRO", A: "ANA" };
+const ARG_HINT = {
+  ADET: "ADET: lot sayısı, örneğin 100", FİYAT: "FİYAT: ₺ cinsinden, virgülle yazılabilir, örneğin 285,50",
+  KOŞUL: "KOŞUL: > 320 üstüne çıkınca · < 300 altına inince · %5 günlük hareket", FON: "FON: üç harfli TEFAS kodu, örneğin AFA",
+  "SAT ADET": "ADET: boş bırakırsan pozisyonun tamamı düşer", "FONAL ADET": "ADET: pay sayısı, örneğin 1000", "FONAL FİYAT": "FİYAT: fonun birim fiyatı, örneğin 1,23",
+};
+const EXTRA_SYMS = [["XU100", "BIST 100 endeksi"], ["XU030", "BIST 30 endeksi"], ["USD", "Dolar/TL"], ["EUR", "Euro/TL"], ["ALTIN", "Gram altın"], ["GUMUS", "Gram gümüş"], ["BRENT", "Brent petrol"], ["ONS", "Ons altın"]];
+const RECENT_KEY = "bist-son-komutlar";
+const recentList = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { return []; } };
+function addRecent(t) {
+  t = t.trim().replace(/\s+/g, " ").toLocaleUpperCase("tr-TR");
+  if (!t) return;
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([t, ...recentList().filter((x) => x !== t)].slice(0, 8))); } catch {}
+}
+const findCmd = (verb) => {
+  const n = norm(verb);
+  return COMMANDS.find((c) => norm(c[0]) === n) || (CMD_ALIAS[n] ? COMMANDS.find((c) => c[0] === CMD_ALIAS[n]) : null);
+};
+const isVariadic = (A) => A.length > 0 && (A[A.length - 1].endsWith("…") || A[A.length - 1] === "KOŞUL");
+const required = (c) => (c[4] === "h" ? (current.view === "hisse" ? 0 : 1) : c[4] ?? c[1].length);
+
+function cbParse(val) {
+  const U = val.toLocaleUpperCase("tr-TR");
+  const parts = U.trim() ? U.trim().split(/\s+/) : [];
+  const sp = /\s$/.test(U) && parts.length > 0;
+  const verb = parts[0] || "";
+  const cmd = verb ? findCmd(verb) : null;
+  const A = cmd ? cmd[1] : [];
+  const inArgs = !!cmd && A.length > 0 && (parts.length > 1 || sp);
+  const tok = sp ? "" : parts[parts.length - 1] || "";
+  let k = -1;
+  if (inArgs) {
+    const ai = sp ? parts.length - 1 : parts.length - 2;
+    k = ai < A.length ? ai : isVariadic(A) ? A.length - 1 : -1;
+  }
+  const base = sp ? val.replace(/\s+$/, "") + " " : val.slice(0, val.length - tok.length);
+  return { val, parts, sp, verb, cmd, A, inArgs, tok, k, base, arg: k >= 0 ? A[k] : "", filled: Math.max(0, parts.length - 1) };
+}
+
+let cb = { p: null, items: [], title: "", sel: 0, nav: false, pending: false };
+let suggTimer;
+function cbLocal(p) {
+  if (!p.inArgs) {
+    const n = norm(p.verb);
+    const cm = COMMANDS.filter((c) => !n || norm(c[0]).startsWith(n)).slice(0, n ? 5 : 6).map((c) => ({ kind: "Komut", key: c[0], desc: c[2], cmd: c }));
+    return { title: p.verb ? "Eşleşenler" : "Komutlar", items: cm };
+  }
+  const t = norm(p.tok), used = new Set(p.parts.slice(1, p.sp ? undefined : -1).map(norm));
+  if (p.arg.startsWith("SEMBOL")) {
+    const v = norm(p.cmd[0]);
+    // EKLE için izleme listesini önermek anlamsız; yazdıkça arama sonuçları gelir
+    const own = v === "EKLE" ? [] : v === "SAT" ? state.portfolio.filter((x) => (x.type || "stock") === "stock").map((x) => x.symbol) : state.watchlist;
+    let items = own.filter((x) => norm(x).startsWith(t) && !used.has(norm(x))).slice(0, 6).map((x) => ({ kind: "Hisse", key: x, desc: norm(p.cmd[0]) === "SAT" ? "Portföyünde" : "İzleme listende" }));
+    if (["KARSILASTIR", "ALARM"].includes(norm(p.cmd[0]))) items = items.concat(EXTRA_SYMS.filter(([x]) => t && x.startsWith(t) && !used.has(x)).map(([x, d]) => ({ kind: x.startsWith("X") ? "Endeks" : "Kur", key: x, desc: d })));
+    return { title: t ? "Hisseler" : norm(p.cmd[0]) === "SAT" ? "Portföyün" : "İzleme listen", items };
+  }
+  if (p.arg === "FON") {
+    const own = state.portfolio.filter((x) => x.type === "fund" && norm(x.symbol).startsWith(t)).map((x) => ({ kind: "Fon", key: x.symbol, desc: "Portföyünde" }));
+    return { title: "Fonlar", items: own.slice(0, 6) };
+  }
+  return { title: "", items: [] };
+}
+// Uzak öneri: mevcut /api/search ve /api/funds/search uçları. Gerekmiyorsa null döner.
+function cbRemote(p) {
+  if (!p.inArgs && p.verb.length >= 2 && /^[A-Z0-9ÇĞİÖŞÜ]+$/.test(p.verb) && p.parts.length === 1)
+    return () => api("/api/search?q=" + encodeURIComponent(p.verb)).then((r) => r.slice(0, 4).map((c) => ({ kind: "Hisse", key: c.ticker, desc: c.name + " · sayfasını açar" })));
+  if (p.inArgs && p.arg.startsWith("SEMBOL") && p.tok.length >= 1)
+    return () => api("/api/search?q=" + encodeURIComponent(p.tok)).then((r) => r.slice(0, 6).map((c) => ({ kind: "Hisse", key: c.ticker, desc: c.name })));
+  if (p.inArgs && p.arg === "FON" && p.tok.length >= 2)
+    return () => api("/api/funds/search?q=" + encodeURIComponent(p.tok)).then((r) => r.slice(0, 6).map((f) => ({ kind: "Fon", key: f.fund_code, desc: f.name })));
+  return null;
+}
+function update() {
+  const p = cbParse(input.value);
+  const loc = cbLocal(p);
+  cb = { p, items: loc.items, title: loc.title, sel: 0, nav: false, pending: false };
+  clearTimeout(suggTimer);
+  const remote = cbRemote(p);
+  if (remote) {
+    cb.pending = true;
+    suggTimer = setTimeout(async () => {
+      const res = await remote().catch(() => []);
+      if (input.value !== p.val) return;
+      const have = new Set(cb.items.map((x) => x.key));
+      const extra = res.filter((x) => !have.has(x.key));
+      cb.items = cb.items.concat(extra);
+      if (p.inArgs && p.tok && extra.length) cb.title = p.arg === "FON" ? "Fonlar" : "Hisseler";
+      cb.pending = false;
+      renderSugg();
+    }, 160);
+  }
+  renderSugg();
+}
+function renderSugg() {
+  const open = document.activeElement === input;
+  sugg.classList.toggle("open", open);
+  input.setAttribute("aria-expanded", open ? "true" : "false");
+  if (!open) return;
+  const p = cb.p || cbParse(input.value);
+  let h = '<div class="sb">';
+  if (p.cmd) {
+    const c = p.cmd, hint = ARG_HINT[c[0] + " " + p.arg] || ARG_HINT[p.arg];
+    h += `<div class="card2"><div class="pat"><b>${esc(c[0])}</b>${c[1].map((a, i) => `<span class="${i === p.k ? "on" : ""}">${esc(a)}</span>`).join("")}</div>
+      <span class="ds">${esc(c[2])}</span>${hint ? `<span class="hn">${esc(hint)}</span>` : ""}<span class="sub ex">Örnek: <span class="m">${esc(c[3])}</span></span></div>`;
+  }
+  if (cb.items.length) {
+    h += `<div class="st">${esc(cb.title)}</div><div role="listbox" aria-label="${esc(cb.title)}">` + cb.items.map((it, i) =>
+      `<div class="it${i === cb.sel ? " on" : ""}" role="option" aria-selected="${i === cb.sel}" data-i="${i}"><span class="k">${esc(it.kind)}</span><span class="y${it.kind === "Komut" ? " c" : ""}">${esc(it.key)}</span><span class="a">${esc(it.desc || "")}</span><span class="kbd">Tab</span></div>`).join("") + "</div>";
+  } else if (p.verb && !p.cmd && !cb.pending) {
+    h += '<p class="nm0">Eşleşme yok. <span class="kbd">YARDIM</span> tüm komutları listeler.</p>';
+  }
+  const rn = norm(p.val.trim());
+  const rec = recentList().filter((r) => !rn || norm(r).startsWith(rn)).slice(0, 4);
+  if (rec.length) h += `<div class="st r">Son komutlar</div>` + rec.map((r) => `<div class="rc" data-r="${esc(r)}"><span class="k" aria-hidden="true">↺</span><span class="m">${esc(r)}</span></div>`).join("");
+  h += "</div>";
+  let foot = "";
+  if (p.cmd && p.inArgs && p.k === -1) foot = `<span class="no"><span aria-hidden="true">×</span> Fazla değer: ${esc(p.cmd[0])} ${p.A.length} değer alır</span>`;
+  else if (p.cmd && p.filled >= required(p.cmd) && !(p.A.length && p.filled === 0 && required(p.cmd) > 0)) foot = '<span class="ok"><span aria-hidden="true">✓</span> Hazır · Enter ile çalıştır</span>';
+  h += `<div class="ft"><span><span class="kbd">↑</span> <span class="kbd">↓</span> gez</span><span><span class="kbd">Tab</span> tamamla</span><span><span class="kbd">Enter</span> çalıştır</span><span><span class="kbd">Esc</span> temizle</span><span class="sp"></span>${foot}</div>`;
+  sugg.innerHTML = h;
+  sugg.querySelectorAll(".it").forEach((d) => {
+    d.onmousedown = (e) => { e.preventDefault(); cbPick(+d.dataset.i, "click"); };
+    d.onmouseenter = () => { cb.sel = +d.dataset.i; sugg.querySelectorAll(".it").forEach((x) => { x.classList.toggle("on", x === d); x.setAttribute("aria-selected", x === d); }); };
+  });
+  sugg.querySelectorAll(".rc").forEach((d) => (d.onmousedown = (e) => { e.preventDefault(); setCmd(d.dataset.r + " "); }));
+  const on = sugg.querySelector(".it.on");
+  if (on && cb.nav) on.scrollIntoView({ block: "nearest" });
+}
+sugg.addEventListener("mousedown", (e) => { if (e.target === sugg || e.target.closest(".sb,.ft")) e.preventDefault(); });
+function setCmd(v) {
+  input.value = v;
+  input.focus();
+  try { input.setSelectionRange(v.length, v.length); } catch {}
+  update();
+}
+function cbRun(text) {
+  // Yalnızca eksiksiz görünen komutlar "Son komutlar"a girer
+  const p = cbParse(text);
+  if (p.cmd ? p.filled >= required(p.cmd) && (p.k !== -1 || !p.inArgs) : p.parts.length === 1 && /^[A-Z0-9]{3,6}$/.test(norm(p.verb))) addRecent(text);
+  input.value = "";
+  cb = { p: null, items: [], title: "", sel: 0, nav: false, pending: false };
+  input.blur();
+  renderSugg();
+  run(text);
+}
+// Tab: seçili öneriyi tamamlar. Tıklama ya da ok + Enter: değer istemeyen bir komut ya da hisse sayfasıysa
+// doğrudan çalıştırır, değer bekleyen komutlarda yalnızca tamamlar.
+function cbPick(i, how) {
+  const it = cb.items[i], p = cb.p;
+  if (!it || !p) return;
+  if (how !== "tab") {
+    if (it.kind === "Komut" && !it.cmd[1].length) return cbRun(it.key);
+    if (!p.inArgs && it.kind === "Hisse") return cbRun(it.key);
+  }
+  setCmd(it.kind === "Komut" ? it.key + " " : (p.inArgs ? p.base : "") + it.key + " ");
+}
+input.addEventListener("input", update);
+input.addEventListener("focus", update);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!cb.items.length) return;
+    cb.sel = (cb.sel + (e.key === "ArrowDown" ? 1 : -1) + cb.items.length) % cb.items.length;
+    cb.nav = true;
+    renderSugg();
+  } else if (e.key === "Tab") {
+    if (!cb.items.length) return;
+    e.preventDefault();
+    cbPick(cb.sel, "tab");
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (cb.nav && cb.items[cb.sel]) return cbPick(cb.sel, "enter");
+    const t = input.value;
+    if (!t.trim()) return;
+    cbRun(t);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if (input.value) setCmd("");
+    else input.blur();
+  }
+});
+input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) renderSugg(); }, 120));
+document.addEventListener("keydown", (e) => {
+  if (document.activeElement.tagName === "INPUT") return;
+  if (e.key === "/" || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); input.focus(); }
+  else if (e.key === "Escape" && current.view !== "ana") go("ana");
+});
+$("#nav").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b) go(b.dataset.v); };
+
+// ---------------------------------------------------------------- başlangıç
+(async function start() {
+  try { state = await api("/api/state"); } catch {}
+  state.drawings = state.drawings || {};
+  loadStrip();
+  const h = location.hash.slice(1);
+  if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
+  else go(["portfoy", "kur", "makro", "yardim", "piyasa", "tarama", "alarmlar", "fonlar", "takvim"].includes(h) ? h : "ana");
+  pollAlertEvents(true);
+  // Tarayıcının geri/ileri düğmeleri ve adres çubuğu
+  window.addEventListener("hashchange", () => {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const now = current.view === "hisse" ? "hisse/" + current.symbol : current.view;
+    if (h === now) return;
+    if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
+    else if (["ana", "portfoy", "kur", "makro", "yardim", "piyasa", "tarama", "alarmlar", "fonlar", "takvim"].includes(h)) go(h);
+  });
+  setInterval(() => {
+    loadStrip();
+    pollAlertEvents(false);
+    if (current.view === "ana") renderWatchlist();
+    if (current.view === "portfoy") renderPortfolio();
+  }, 60000);
+})();
+</script>
+</body>
+</html>

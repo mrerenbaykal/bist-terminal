@@ -1,0 +1,5 @@
+borsapy>=0.11
+yfinance>=0.2.50
+fastapi>=0.110
+uvicorn>=0.29
+certifi

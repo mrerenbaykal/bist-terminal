@@ -1,0 +1,1050 @@
+"""BIST Terminal - kişisel, gecikmeli veriyle çalışan Borsa İstanbul paneli.
+
+Çalıştırma: python server.py  ->  http://127.0.0.1:8765
+Veri kaynakları için core.py dosyasının başındaki listeye bakın.
+"""
+
+import core  # noqa: F401  (sertifika ayarı her şeyden önce yapılsın)
+import json
+import numbers
+import platform
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import borsapy as bp
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from core import (
+    ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_name,
+    companies_list, errors, fx_history, fx_quote, index_members, index_quote, inflation_latest,
+    note_error, num, ohlc, policy_history, policy_rate, pool, price_df, safe, series, stock_quote,
+    ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
+)
+
+ROOT = Path(__file__).resolve().parent
+STATE_FILE = ROOT / "veriler.json"
+ALERT_FILE = ROOT / "alarmlar.json"
+DEFAULT_STATE = {
+    "watchlist": ["THYAO", "ASELS", "GARAN", "BIMAS", "EREGL", "TUPRS"],
+    "portfolio": [],
+    "drawings": {},
+    "notes": {},
+}
+
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=alert_loop, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="BIST Terminal", lifespan=lifespan)
+
+
+def records(df: Any, limit: int | None = None) -> list[dict[str, Any]]:
+    """DataFrame -> JSON'a uygun satırlar (NaN -> None, tarih -> metin)."""
+    if df is None or getattr(df, "empty", True):
+        return []
+    df = df.head(limit) if limit else df
+    out = []
+    flat = df if isinstance(df.index, pd.RangeIndex) else df.reset_index()
+    for _, row in flat.iterrows():
+        rec = {}
+        for k, v in row.items():
+            try:
+                missing = v is None or bool(pd.isna(v))
+            except (TypeError, ValueError):
+                missing = False
+            if missing:
+                rec[str(k)] = None
+            elif isinstance(v, bool):
+                rec[str(k)] = v
+            elif isinstance(v, numbers.Number):
+                rec[str(k)] = num(v)
+            elif hasattr(v, "isoformat"):
+                rec[str(k)] = ts_str(v)
+            else:
+                rec[str(k)] = str(v)
+        out.append(rec)
+    return out
+
+
+def tr_num(v: Any) -> float | None:
+    """'1.234,56' veya 1234.56 -> 1234.56"""
+    if isinstance(v, str):
+        s = v.strip().replace("%", "")
+        if "," in s:
+            s = s.replace(".", "").replace(",", ".")
+        return num(s)
+    return num(v)
+
+
+# ==========================================================================
+# Genel bakış, fiyatlar, arama
+# ==========================================================================
+@app.get("/api/overview")
+def overview():
+    jobs = {
+        "XU100": pool.submit(index_quote, "XU100"),
+        "XU030": pool.submit(index_quote, "XU030"),
+        "USD": pool.submit(fx_quote, "USD"),
+        "EUR": pool.submit(fx_quote, "EUR"),
+        "ALTIN": pool.submit(fx_quote, "gram-altin"),
+        "BRENT": pool.submit(fx_quote, "BRENT"),
+        "policy": pool.submit(policy_rate),
+        "inflation": pool.submit(inflation_latest),
+    }
+    res = {k: f.result() for k, f in jobs.items()}
+    inf = res["inflation"] or {}
+    return {
+        "indices": [res["XU100"], res["XU030"]],
+        "fx": [res["USD"], res["EUR"], res["ALTIN"], res["BRENT"]],
+        "policy_rate": res["policy"],
+        "inflation": {
+            "yearly": num(inf.get("yearly_inflation")),
+            "monthly": num(inf.get("monthly_inflation")),
+            "period": inf.get("year_month") or inf.get("date"),
+        } if inf else None,
+        "updated": time.strftime("%H:%M:%S"),
+    }
+
+
+@app.get("/api/quotes")
+def quotes(symbols: str = Query("")):
+    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:60]
+    return list(pool.map(stock_quote, syms))
+
+
+@app.get("/api/search")
+def search(q: str = ""):
+    q = q.strip().upper()
+    if not q:
+        return []
+    comps = safe(companies_list, []) or []
+    starts = [c for c in comps if c["ticker"].startswith(q)]
+    inside = [c for c in comps if c not in starts and (q in c["ticker"] or q in c["name"].upper())]
+    return (starts + inside)[:12]
+
+
+# ==========================================================================
+# Hisse sayfası
+# ==========================================================================
+@app.get("/api/stock/{symbol}")
+def stock(symbol: str):
+    symbol = symbol.upper().replace(".IS", "")
+
+    def load():
+        t = bp.Ticker(symbol)
+        quote = stock_quote(symbol)
+        fi = {}
+        try:
+            fi = t.fast_info.todict() or {}
+        except Exception as e:
+            note_error("İş Yatırım oranlar", e)
+        kap = []
+        try:
+            news = t.news
+            if news is not None and not news.empty:
+                for _, row in news.head(15).iterrows():
+                    kap.append({"date": str(row.get("Date", "")), "title": str(row.get("Title", "")), "url": str(row.get("URL", ""))})
+        except Exception as e:
+            note_error("KAP bildirimler", e)
+        expected = []
+        try:
+            for r in records(t.calendar, 8):
+                expected.append({"start": r.get("StartDate"), "end": r.get("EndDate"), "subject": r.get("Subject"),
+                                 "period": r.get("Period"), "year": r.get("Year")})
+        except Exception as e:
+            note_error("KAP beklenen bildirimler", e)
+        name = company_name(symbol)
+        if quote.get("error") and not kap and not fi and not name:
+            raise HTTPException(404, f"{symbol} bulunamadı")
+        metrics = {
+            "market_cap": num(fi.get("market_cap")),
+            "pe": num(fi.get("pe_ratio")),
+            "pb": num(fi.get("pb_ratio")),
+            "year_high": num(fi.get("year_high")),
+            "year_low": num(fi.get("year_low")),
+            "free_float": num(fi.get("free_float")),
+            "foreign_ratio": num(fi.get("foreign_ratio")),
+            "ma50": num(fi.get("fifty_day_average")),
+            "ma200": num(fi.get("two_hundred_day_average")),
+        }
+        if any(metrics[k] is None for k in ("market_cap", "pe", "pb", "free_float", "foreign_ratio")):
+            sn = (safe(isy_snapshot, {}) or {}).get(symbol) or {}  # yedek: İş Yatırım tarama verisi
+            metrics["market_cap"] = metrics["market_cap"] or (sn.get("mcap") * 1e6 if sn.get("mcap") else None)
+            metrics["pe"] = metrics["pe"] if metrics["pe"] is not None else sn.get("pe")
+            metrics["pb"] = metrics["pb"] if metrics["pb"] is not None else sn.get("pb")
+            metrics["free_float"] = metrics["free_float"] if metrics["free_float"] is not None else sn.get("float")
+            metrics["foreign_ratio"] = metrics["foreign_ratio"] if metrics["foreign_ratio"] is not None else sn.get("foreign")
+            name = name or sn.get("name")
+        if metrics["year_high"] is None or metrics["ma200"] is None:  # 52 hafta ve ortalamaları fiyat geçmişinden hesapla
+            try:
+                df = price_df("stock", symbol, "1y", "1d")
+                c = df["Close"].dropna() if df is not None and "Close" in df.columns else None
+                if c is not None and len(c) > 20:
+                    metrics["year_high"] = metrics["year_high"] or num(c.max())
+                    metrics["year_low"] = metrics["year_low"] or num(c.min())
+                    metrics["ma50"] = metrics["ma50"] or (num(c.tail(50).mean()) if len(c) >= 50 else None)
+                    metrics["ma200"] = metrics["ma200"] or (num(c.tail(200).mean()) if len(c) >= 200 else None)
+            except Exception as e:
+                note_error("52 hafta hesaplama", e)
+        return {
+            "quote": quote,
+            "name": name,
+            "metrics": metrics,
+            "kap": kap,
+            "expected": expected,
+        }
+
+    return cached(f"s:{symbol}", 300, load)
+
+
+STATEMENTS = {"income": "get_income_stmt", "balance": "get_balance_sheet", "cashflow": "get_cashflow"}
+
+
+@app.get("/api/financials/{symbol}")
+def financials(symbol: str, stmt: str = "income", quarterly: bool = False):
+    """Mali tablolar (İş Yatırım, KAP finansal raporlarından). Bankalar UFRS formatındadır."""
+    if stmt not in STATEMENTS:
+        raise HTTPException(400, "Geçersiz tablo")
+    symbol = symbol.upper()
+
+    def load():
+        t = bp.Ticker(symbol)
+        fn = getattr(t, STATEMENTS[stmt])
+        last_err = None
+        for group in (None, "UFRS"):
+            try:
+                df = fn(quarterly=quarterly, financial_group=group, last_n=8 if quarterly else 6)
+                if df is not None and not df.empty:
+                    periods = [str(c) for c in df.columns]
+                    rows = []
+                    for item, vals in df.iterrows():
+                        values = [num(v) for v in vals.tolist()]
+                        if any(v is not None for v in values):
+                            rows.append({"item": str(item), "values": values})
+                    return {"periods": periods, "rows": rows, "group": group or "XI_29"}
+            except Exception as e:
+                last_err = e
+        if last_err:
+            note_error("İş Yatırım mali tablo", last_err)
+        return {"periods": [], "rows": [], "error": "Mali tablo alınamadı"}
+
+    return cached(f"fin:{symbol}:{stmt}:{quarterly}", 6 * 3600, load)
+
+
+@app.get("/api/analyst/{symbol}")
+def analyst(symbol: str):
+    symbol = symbol.upper()
+
+    def load():
+        t = bp.Ticker(symbol)
+        out: dict[str, Any] = {"source_targets": "hedeffiyat.com.tr", "source_rec": "İş Yatırım"}
+        try:
+            out["targets"] = {k: num(v) for k, v in (t.analyst_price_targets or {}).items()}
+            if not out["targets"].get("current"):
+                out["targets"]["current"] = stock_quote(symbol).get("last")
+        except Exception as e:
+            note_error("Analist hedef (hedeffiyat)", e)
+        try:
+            out["summary"] = {k: int(v or 0) for k, v in (t.recommendations_summary or {}).items()}
+        except Exception as e:
+            note_error("Analist dağılım (hedeffiyat)", e)
+        try:
+            r = t.recommendations or {}
+            out["isy"] = {"recommendation": r.get("recommendation"), "target_price": num(r.get("target_price")),
+                          "upside": num(r.get("upside_potential"))}
+        except Exception as e:
+            note_error("Analist tavsiye (İş Yatırım)", e)
+        return out
+
+    return cached(f"an:{symbol}", 6 * 3600, load)
+
+
+@app.get("/api/dividends/{symbol}")
+def dividends(symbol: str):
+    symbol = symbol.upper()
+
+    def load():
+        t = bp.Ticker(symbol)
+        out: dict[str, Any] = {"dividends": [], "splits": []}
+        try:
+            for r in records(t.dividends):
+                out["dividends"].append({"date": r.get("Date") or r.get("index"), "amount": num(r.get("Amount")),
+                                         "gross": num(r.get("GrossRate")), "net": num(r.get("NetRate")),
+                                         "total": num(r.get("TotalDividend"))})
+        except Exception as e:
+            note_error("İş Yatırım temettü", e)
+        try:
+            for r in records(t.splits):
+                out["splits"].append({"date": r.get("Date") or r.get("index"), "capital": num(r.get("Capital")),
+                                      "rights": num(r.get("RightsIssue")), "bonus_cap": num(r.get("BonusFromCapital")),
+                                      "bonus_div": num(r.get("BonusFromDividend"))})
+        except Exception as e:
+            note_error("İş Yatırım sermaye artırımı", e)
+        out["dividends"].sort(key=lambda r: str(r["date"]), reverse=True)
+        out["splits"].sort(key=lambda r: str(r["date"]), reverse=True)
+        return out
+
+    return cached(f"div:{symbol}", 12 * 3600, load)
+
+
+@app.get("/api/holders/{symbol}")
+def holders(symbol: str):
+    symbol = symbol.upper()
+
+    def load():
+        df = bp.Ticker(symbol).major_holders
+        out = []
+        for r in records(df):
+            name = r.get("Holder") or r.get("index") or next((v for k, v in r.items() if k != "Percentage"), "")
+            out.append({"holder": str(name), "pct": num(r.get("Percentage"))})
+        return out
+
+    try:
+        return cached(f"hold:{symbol}", 24 * 3600, load)
+    except Exception as e:
+        note_error("İş Yatırım ortaklık yapısı", e)
+        return []
+
+
+# ==========================================================================
+# Grafik verisi
+# ==========================================================================
+OHLC_FETCH = {"1d": ("1d", "5m"), "5d": ("5d", "30m"), "1mo": ("2y", "1d"), "3mo": ("2y", "1d"),
+              "6mo": ("2y", "1d"), "1y": ("2y", "1d"), "5y": ("5y", "1wk")}
+
+
+@app.get("/api/ohlc/{kind}/{symbol}")
+def ohlc_endpoint(kind: str, symbol: str, period: str = "3mo"):
+    if kind not in ("stock", "index") or period not in OHLC_FETCH:
+        raise HTTPException(400, "Geçersiz istek")
+    fetch_period, interval = OHLC_FETCH[period]
+    intraday = interval.endswith("m")
+    ttl = 120 if intraday else 900
+    bars = safe(lambda: cached(f"o:{kind}:{symbol}:{fetch_period}:{interval}", ttl,
+                               lambda: ohlc(price_df(kind, symbol, fetch_period, interval), intraday)), [])
+    return {"intraday": intraday, "bars": bars}
+
+
+def fund_history(code: str, period: str) -> list[dict[str, Any]]:
+    p = {"1d": "5d", "5d": "5d", "2y": "3y"}.get(period, period)
+    return series(bp.Fund(code.upper()).history(period=p), "Price")
+
+
+@app.get("/api/history/{kind}/{symbol}")
+def history(kind: str, symbol: str, period: str = "3mo"):
+    if period not in PERIOD_INTERVAL:
+        raise HTTPException(400, "Geçersiz dönem")
+    interval = PERIOD_INTERVAL[period]
+
+    def load():
+        if kind in ("stock", "index"):
+            return series(price_df(kind, symbol, period, interval))
+        if kind == "fx":
+            return fx_history(symbol, period) if symbol in ASSET_BY_KEY else []
+        if kind == "fund":
+            return fund_history(symbol, period)
+        if kind == "bond":
+            if symbol not in [b[0] for b in BOND_TV]:
+                return []
+            return series(_tv().get_history(symbol, period=period, interval="1d" if interval.endswith("m") else interval, exchange="TVC"))
+        raise HTTPException(400, "Geçersiz tür")
+
+    ttl = 120 if period in ("1d", "5d") else 900
+    try:
+        return cached(f"h:{kind}:{symbol}:{period}", ttl, load)
+    except HTTPException:
+        raise
+    except Exception as e:
+        note_error(f"Geçmiş {kind}", e)
+        return []
+
+
+# ==========================================================================
+# Piyasa geneli: ısı haritası, yükselen/düşenler, sektörler
+# ==========================================================================
+def isy_snapshot() -> dict[str, dict[str, Any]]:
+    """İş Yatırım tarama servisinden tüm hisselerin fiyat, piyasa değeri ve günlük getirisi."""
+    def load():
+        res = screener_raw([("7", "0", "1000000", "False"), ("8", "0", "100000000", "False"), ("16", "-100", "1000", "False"),
+                            ("28", "-100000", "100000", "False"), ("30", "-10000", "10000", "False"),
+                            ("40", "0", "100", "False"), ("11", "0", "100", "False")])
+        out = {}
+        for r in res:
+            v = r["vals"]
+            out[r["symbol"]] = {"name": r.get("name"), "last": v.get("7"), "mcap": v.get("8"), "pct": v.get("16"),
+                                "pe": v.get("28"), "pb": v.get("30"), "foreign": v.get("40"), "float": v.get("11")}
+        return out
+
+    return cached("isy_snapshot", 6 * 3600, load)
+
+
+def members_or_fallback(index: str) -> tuple[list[dict[str, str]], bool]:
+    """Endeks üyeleri (Borsa İstanbul). Dosyaya ulaşılamazsa piyasa değerine göre en büyük N hisse (yaklaşık)."""
+    try:
+        m = index_members(index)
+        if m:
+            return m, False
+    except Exception as e:
+        note_error("Borsa İstanbul endeks üyeleri", e)
+    n = {"XU030": 30, "XU050": 50, "XU100": 100}.get(index, 100)
+    snap = safe(isy_snapshot, {}) or {}
+    top = sorted(((s, v) for s, v in snap.items() if v.get("mcap")), key=lambda x: -x[1]["mcap"])[:n]
+    return [{"symbol": s, "name": v.get("name") or s} for s, v in top], True
+
+
+@app.get("/api/market/heatmap")
+def heatmap(index: str = "XU100"):
+    index = index.upper()
+    if index not in ("XU030", "XU050", "XU100"):
+        raise HTTPException(400, "Geçersiz endeks")
+    members, approx = members_or_fallback(index)
+    if not members:
+        return {"rows": [], "error": "Endeks üyeleri alınamadı (Borsa İstanbul ve İş Yatırım)"}
+    syms = [m["symbol"] for m in members]
+    names = {m["symbol"]: m["name"] for m in members}
+    quotes_ = bulk_quotes(syms)
+    snap = safe(isy_snapshot, {}) or {}
+    rows = []
+    for s in syms:
+        q = quotes_.get(s) or {}
+        sn = snap.get(s) or {}
+        last, pct = q.get("last"), q.get("pct")
+        src = "yahoo"
+        if last is None and sn.get("last") is not None:  # Yahoo yoksa İş Yatırım (gün sonu)
+            last, pct, src = sn.get("last"), sn.get("pct"), "isy"
+        rows.append({"symbol": s, "name": sn.get("name") or names.get(s) or s, "last": last, "pct": pct,
+                     "volume": q.get("volume"), "mcap": sn.get("mcap"), "src": src})
+    return {"rows": rows, "updated": time.strftime("%H:%M:%S"), "approx": approx}
+
+
+SECTOR_INDICES = ["XBANK", "XUSIN", "XUMAL", "XHOLD", "XUTEK", "XGIDA", "XTRZM", "XULAS", "XSGRT",
+                  "XMANA", "XKMYA", "XMADN", "XELKT", "XTEKS", "XILTM", "XGMYO", "XSPOR"]
+
+
+@app.get("/api/market/sectors")
+def sectors():
+    def load():
+        res = list(pool.map(index_quote, SECTOR_INDICES))
+        failed = [r for r in res if r.get("error") or r.get("last") is None]
+        if failed:
+            # Endeks değeri gelmezse sektörün değişimini üye hisselerden hesapla (piyasa değeri ağırlıklı)
+            snap = safe(isy_snapshot, {}) or {}
+            member_map = {r["symbol"]: [m["symbol"] for m in safe(lambda: index_members(r["symbol"]), []) or []] for r in failed}
+            allsyms = sorted({s for v in member_map.values() for s in v})
+            qs = bulk_quotes(allsyms) if allsyms else {}
+            for r in failed:
+                tot = w = 0.0
+                for s in member_map[r["symbol"]]:
+                    p = (qs.get(s) or {}).get("pct")
+                    cap = (snap.get(s) or {}).get("mcap") or 1.0
+                    if p is not None:
+                        tot += p * cap
+                        w += cap
+                if w:
+                    r.update({"pct": tot / w, "computed": True, "error": None})
+        return res
+
+    return cached("sectors", 150, load)
+
+
+# ==========================================================================
+# Hisse tarama (İş Yatırım) ve teknik tarama
+# ==========================================================================
+SCREEN_FIELDS = [  # (anahtar, İş Yatırım kriter no, etiket, birim)
+    ("price", "7", "Fiyat", "₺"),
+    ("market_cap", "8", "Piyasa değeri", "mn ₺"),
+    ("pe", "28", "F/K", ""),
+    ("pb", "30", "PD/DD", ""),
+    ("ev_ebitda", "29", "FD/FAVÖK", ""),
+    ("dividend_yield", "33", "Temettü verimi", "%"),
+    ("roe", "422", "Özsermaye kârlılığı (ROE)", "%"),
+    ("upside", "61", "Hedef fiyata potansiyel", "%"),
+    ("foreign", "40", "Yabancı oranı", "%"),
+    ("float", "11", "Halka açıklık", "%"),
+    ("ret_1m", "18", "1 ay getiri", "%"),
+    ("ret_1y", "19", "1 yıl getiri", "%"),
+    ("ret_ytd", "20", "Yılbaşından beri", "%"),
+    ("vol_3m", "26", "3 ay ort. hacim", "mn $"),
+]
+FIELD_BY_KEY = {f[0]: f for f in SCREEN_FIELDS}
+WIDE = {"7": (0, 1000000), "8": (0, 100000000), "28": (-100000, 100000), "30": (-10000, 10000), "29": (-10000, 10000),
+        "33": (0, 1000), "422": (-10000, 10000), "61": (-1000, 10000), "40": (0, 100), "11": (0, 100),
+        "18": (-100, 10000), "19": (-100, 100000), "20": (-100, 100000), "26": (0, 1000000), "16": (-100, 1000)}
+
+
+def screener_raw(criterias: list[tuple[str, str, str, str]], sector: str | None = None) -> list[dict[str, Any]]:
+    """İş Yatırım tarama çağrısı; sonuç sütunlarını kriter numarasıyla eşler."""
+    from borsapy._providers.isyatirim_screener import get_screener_provider
+
+    prov = get_screener_provider()
+    sec_id = None
+    if sector:
+        for s in safe(prov.get_sectors, []) or []:
+            if s.get("name", "").lower() == sector.lower():
+                sec_id = s.get("id")
+    raw = prov.screen(criterias=criterias, sector=sec_id)
+    ids = [c[0] for c in criterias]
+    out = []
+    for r in raw:
+        keys = [k for k in r if k.startswith("criteria_")]
+        vals = {}
+        for pos, cid in enumerate(ids):
+            k = f"criteria_{cid}"
+            if k in r:
+                vals[cid] = tr_num(r[k])
+            elif len(keys) == len(ids):  # sütun adları farklıysa sırayla eşle
+                vals[cid] = tr_num(r[keys[pos]])
+        out.append({"symbol": r.get("symbol"), "name": r.get("name"), "vals": vals})
+    return out
+
+
+class ScreenRequest(BaseModel):
+    filters: list[dict[str, Any]] = []  # [{key, min, max}]
+    sector: str | None = None
+    index: str | None = None  # XU030 / XU050 / XU100
+
+
+@app.get("/api/screener/meta")
+def screener_meta():
+    secs = safe(lambda: cached("isy_sectors", 24 * 3600, bp.sectors), []) or []
+    return {"fields": [{"key": k, "label": lab, "unit": u} for k, _, lab, u in SCREEN_FIELDS], "sectors": secs}
+
+
+@app.post("/api/screener")
+def screener(req: ScreenRequest):
+    active = {}
+    for f in req.filters:
+        if f.get("key") in FIELD_BY_KEY and (f.get("min") not in (None, "") or f.get("max") not in (None, "")):
+            active[f["key"]] = f
+    display = ["price", "market_cap", "pe", "pb", "dividend_yield", "ret_1m", "ret_1y"]
+    keys = list(dict.fromkeys(list(active) + display))
+    crits = []
+    for k in keys:
+        cid = FIELD_BY_KEY[k][1]
+        lo, hi = WIDE[cid]
+        if k in active:
+            mn = tr_num(active[k].get("min"))
+            mx = tr_num(active[k].get("max"))
+            crits.append((cid, str(mn if mn is not None else lo), str(mx if mx is not None else hi), "True"))
+        else:
+            crits.append((cid, str(lo), str(hi), "False"))
+    key = json.dumps([crits, req.sector], sort_keys=True)
+    try:
+        rows = cached("scr:" + key, 900, lambda: screener_raw(crits, req.sector))
+    except Exception as e:
+        note_error("İş Yatırım tarama", e)
+        raise HTTPException(502, "Tarama servisine ulaşılamadı (İş Yatırım)")
+    if req.index:
+        members = {m["symbol"] for m in members_or_fallback(req.index)[0]}
+        if members:
+            rows = [r for r in rows if r["symbol"] in members]
+    # Sunucu filtrelemesinin yanında kendimiz de kontrol ediyoruz
+    def ok(r):
+        for k, f in active.items():
+            v = r["vals"].get(FIELD_BY_KEY[k][1])
+            mn, mx = tr_num(f.get("min")), tr_num(f.get("max"))
+            if v is None or (mn is not None and v < mn) or (mx is not None and v > mx):
+                return False
+        return True
+
+    out = [{"symbol": r["symbol"], "name": r["name"], **{k: r["vals"].get(FIELD_BY_KEY[k][1]) for k in keys}}
+           for r in rows if ok(r)]
+    return {"columns": [{"key": k, "label": FIELD_BY_KEY[k][2], "unit": FIELD_BY_KEY[k][3]} for k in keys], "rows": out}
+
+
+def _rsi(close: pd.Series, n: int = 14) -> pd.Series:
+    d = close.diff()
+    up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False).mean()
+    dn = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False).mean()
+    rs = up / dn.replace(0, float("nan"))
+    return 100 - 100 / (1 + rs)
+
+
+def _crossed(a: pd.Series, b: pd.Series, days: int) -> int:
+    """Son `days` günde a, b'yi yukarı kestiyse 1, aşağı kestiyse -1, yoksa 0."""
+    diff = (a - b).dropna()
+    if len(diff) < days + 1:
+        return 0
+    w = diff.iloc[-(days + 1):]
+    if w.iloc[0] < 0 < w.iloc[-1]:
+        return 1
+    if w.iloc[0] > 0 > w.iloc[-1]:
+        return -1
+    return 0
+
+
+def tech_row(sym: str, df: pd.DataFrame) -> dict[str, Any] | None:
+    c = df["Close"].astype(float)
+    if len(c) < 30:
+        return None
+    v = df["Volume"].astype(float) if "Volume" in df.columns else None
+    sma20, sma50, sma200 = c.rolling(20).mean(), c.rolling(50).mean(), c.rolling(200).mean()
+    rsi = _rsi(c)
+    ema12, ema26 = c.ewm(span=12, adjust=False).mean(), c.ewm(span=26, adjust=False).mean()
+    macd = ema12 - ema26
+    sig = macd.ewm(span=9, adjust=False).mean()
+    last = num(c.iloc[-1])
+    hi52, lo52 = num(c.tail(252).max()), num(c.tail(252).min())
+    vol_ratio = num(v.iloc[-1] / v.tail(21).iloc[:-1].mean()) if v is not None and len(v) > 21 and v.tail(21).iloc[:-1].mean() else None
+    signals = []
+    r = num(rsi.iloc[-1])
+    if r is not None and r < 30:
+        signals.append(("RSI aşırı satım", "up"))
+    if r is not None and r > 70:
+        signals.append(("RSI aşırı alım", "down"))
+    if len(c) >= 200:
+        x = _crossed(c, sma200, 3)
+        if x == 1:
+            signals.append(("SMA 200 yukarı kırılım", "up"))
+        elif x == -1:
+            signals.append(("SMA 200 aşağı kırılım", "down"))
+        g = _crossed(sma50, sma200, 5)
+        if g == 1:
+            signals.append(("Altın kesişim (50/200)", "up"))
+        elif g == -1:
+            signals.append(("Ölüm kesişimi (50/200)", "down"))
+    m = _crossed(macd, sig, 2)
+    if m == 1:
+        signals.append(("MACD al sinyali", "up"))
+    elif m == -1:
+        signals.append(("MACD sat sinyali", "down"))
+    if last and hi52 and last >= hi52 * 0.98:
+        signals.append(("52 hafta zirvesine yakın", "up"))
+    if last and lo52 and last <= lo52 * 1.02:
+        signals.append(("52 hafta dibine yakın", "down"))
+    if vol_ratio and vol_ratio >= 2:
+        signals.append((f"Hacim {vol_ratio:.1f} kat", "neutral"))
+    prev = num(c.iloc[-2])
+    return {
+        "symbol": sym, "last": last, "pct": (last / prev - 1) * 100 if last and prev else None,
+        "rsi": r, "sma50": num(sma50.iloc[-1]), "sma200": num(sma200.iloc[-1]) if len(c) >= 200 else None,
+        "above200": bool(last and len(c) >= 200 and num(sma200.iloc[-1]) and last > sma200.iloc[-1]),
+        "hi52": hi52, "lo52": lo52, "vol_ratio": vol_ratio,
+        "signals": [{"text": t, "dir": d} for t, d in signals],
+    }
+
+
+@app.get("/api/scan")
+def scan(index: str = "XU100"):
+    index = index.upper()
+    if index not in ("XU030", "XU050", "XU100"):
+        raise HTTPException(400, "Geçersiz endeks")
+
+    def load():
+        members, approx = members_or_fallback(index)
+        syms = [m["symbol"] for m in members]
+        frames = yahoo_bulk_history(syms, "2y", "1d")
+        rows = []
+        for s in syms:
+            if s in frames:
+                r = safe(lambda: tech_row(s, frames[s]))
+                if r:
+                    r["name"] = next((m["name"] for m in members if m["symbol"] == s), s)
+                    rows.append(r)
+        return {"rows": rows, "updated": time.strftime("%H:%M"), "missing": len(syms) - len(rows), "approx": approx}
+
+    try:
+        return cached(f"scan:{index}", 20 * 60, load)
+    except Exception as e:
+        note_error("Teknik tarama", e)
+        return {"rows": [], "error": "Teknik tarama verisi alınamadı"}
+
+
+# ==========================================================================
+# Alarmlar (arka planda dakikada bir kontrol edilir)
+# ==========================================================================
+_alert_lock = threading.Lock()
+
+
+def load_alerts() -> dict[str, Any]:
+    if ALERT_FILE.exists():
+        try:
+            return json.loads(ALERT_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"alerts": [], "events": []}
+
+
+def save_alerts(data: dict[str, Any]) -> None:
+    ALERT_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def quote_for(kind: str, symbol: str) -> dict[str, Any]:
+    if kind == "index":
+        return index_quote(symbol)
+    if kind == "fx":
+        return fx_quote(symbol)
+    return stock_quote(symbol)
+
+
+def desktop_notify(title: str, text: str) -> None:
+    try:
+        if platform.system() == "Darwin":
+            script = f'display notification "{text.replace(chr(34), "")}" with title "{title}" sound name "Glass"'
+            subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+COND_TEXT = {"above": "üstüne çıktı", "below": "altına indi", "move": "günlük hareket eşiğini aştı"}
+
+
+def check_alerts() -> int:
+    with _alert_lock:
+        data = load_alerts()
+        fired = 0
+        for a in data["alerts"]:
+            if not a.get("active"):
+                continue
+            q = quote_for(a.get("kind", "stock"), a["symbol"])
+            last, pct = q.get("last"), q.get("pct")
+            if last is None:
+                continue
+            hit = (a["cond"] == "above" and last >= a["value"]) or (a["cond"] == "below" and last <= a["value"]) or \
+                  (a["cond"] == "move" and pct is not None and abs(pct) >= a["value"])
+            if hit:
+                a["active"] = False
+                a["triggered_at"] = time.strftime("%Y-%m-%d %H:%M")
+                a["triggered_price"] = last
+                if a["cond"] == "move":
+                    msg = f"{a['symbol']} bugün %{pct:+.2f} hareket etti (eşik %{a['value']:g})"
+                else:
+                    msg = f"{a['symbol']} {a['value']:g} seviyesinin {COND_TEXT[a['cond']]}: {last:,.2f}"
+                ev = {"id": uuid.uuid4().hex[:8], "alert_id": a["id"], "time": time.time(), "text": msg}
+                data["events"] = ([ev] + data.get("events", []))[:50]
+                desktop_notify("BIST Terminal alarmı", msg)
+                fired += 1
+        if fired:
+            save_alerts(data)
+        return fired
+
+
+def alert_loop():
+    while True:
+        try:
+            check_alerts()
+        except Exception as e:
+            note_error("Alarm kontrolü", e)
+        time.sleep(60)
+
+
+class AlertIn(BaseModel):
+    symbol: str
+    kind: str = "stock"  # stock / index / fx
+    cond: str  # above / below / move
+    value: float
+    note: str = ""
+
+
+@app.get("/api/alerts")
+def get_alerts():
+    return load_alerts()
+
+
+@app.post("/api/alerts")
+def add_alert(a: AlertIn):
+    if a.cond not in COND_TEXT or a.kind not in ("stock", "index", "fx"):
+        raise HTTPException(400, "Geçersiz alarm")
+    sym = a.symbol.upper() if a.kind != "fx" else a.symbol
+    with _alert_lock:
+        data = load_alerts()
+        item = {"id": uuid.uuid4().hex[:8], "symbol": sym, "kind": a.kind, "cond": a.cond, "value": a.value,
+                "note": a.note, "created": time.strftime("%Y-%m-%d %H:%M"), "active": True}
+        data["alerts"].insert(0, item)
+        save_alerts(data)
+    pool.submit(check_alerts)
+    return item
+
+
+@app.delete("/api/alerts/{alert_id}")
+def delete_alert(alert_id: str):
+    with _alert_lock:
+        data = load_alerts()
+        data["alerts"] = [a for a in data["alerts"] if a["id"] != alert_id]
+        save_alerts(data)
+    return {"ok": True}
+
+
+@app.post("/api/alerts/{alert_id}/reactivate")
+def reactivate_alert(alert_id: str):
+    with _alert_lock:
+        data = load_alerts()
+        for a in data["alerts"]:
+            if a["id"] == alert_id:
+                a["active"] = True
+                a.pop("triggered_at", None)
+        save_alerts(data)
+    return {"ok": True}
+
+
+@app.post("/api/alerts/check")
+def alerts_check_now():
+    return {"fired": check_alerts()}
+
+
+# ==========================================================================
+# Ekonomik takvim (doviz.com)
+# ==========================================================================
+@app.get("/api/calendar")
+def calendar(period: str = "1w", countries: str = "TR,US", importance: str = ""):
+    if period not in ("1d", "1w", "2w", "1mo"):
+        raise HTTPException(400, "Geçersiz dönem")
+    clist = [c.strip().upper() for c in countries.split(",") if c.strip()]
+
+    def load():
+        df = bp.EconomicCalendar().events(period=period, country=clist or None, importance=importance or None)
+        return records(df)
+
+    try:
+        return cached(f"cal:{period}:{countries}:{importance}", 1800, load)
+    except Exception as e:
+        note_error("Ekonomik takvim (doviz.com)", e)
+        return []
+
+
+# ==========================================================================
+# Fonlar (TEFAS)
+# ==========================================================================
+@app.get("/api/funds/search")
+def funds_search(q: str = ""):
+    if len(q.strip()) < 2:
+        return []
+    try:
+        return cached(f"fs:{q.lower()}", 3600, lambda: bp.search_funds(q.strip(), limit=20))
+    except Exception as e:
+        note_error("TEFAS arama", e)
+        return []
+
+
+@app.get("/api/funds/top")
+def funds_top(fund_type: str = "YAT"):
+    if fund_type not in ("YAT", "EMK"):
+        raise HTTPException(400, "Geçersiz fon türü")
+    try:
+        return cached(f"ftop:{fund_type}", 6 * 3600, lambda: records(bp.screen_funds(fund_type=fund_type, limit=300)))
+    except Exception as e:
+        note_error("TEFAS fon listesi", e)
+        return []
+
+
+def fund_info(code: str) -> dict[str, Any]:
+    code = code.upper()
+
+    def load():
+        info = bp.Fund(code).info or {}
+        return {k: (num(v) if isinstance(v, (int, float)) else v) for k, v in info.items()}
+
+    return cached(f"fund:{code}", 3600, load)
+
+
+@app.get("/api/fund/{code}")
+def fund(code: str):
+    try:
+        info = fund_info(code)
+    except Exception as e:
+        note_error("TEFAS fon bilgisi", e)
+        raise HTTPException(404, f"{code.upper()} fonu bulunamadı")
+    alloc = []
+    try:
+        alloc = cached(f"falloc:{code.upper()}", 6 * 3600, lambda: records(bp.Fund(code.upper()).allocation))
+    except Exception as e:
+        note_error("TEFAS varlık dağılımı", e)
+    return {"info": info, "allocation": alloc}
+
+
+@app.get("/api/fundquotes")
+def fund_quotes(codes: str = ""):
+    out = []
+    for c in [x.strip().upper() for x in codes.split(",") if x.strip()][:30]:
+        try:
+            i = fund_info(c)
+            out.append({"symbol": c, "last": num(i.get("price")), "pct": num(i.get("daily_return")), "name": i.get("name")})
+        except Exception as e:
+            out.append({"symbol": c, "error": str(e)[:100]})
+    return out
+
+
+# ==========================================================================
+# Tahvil (doviz.com) ve VİOP (İş Yatırım)
+# ==========================================================================
+BOND_TV = [("TR02Y", "2 Yıllık Tahvil", "2Y"), ("TR05Y", "5 Yıllık Tahvil", "5Y"), ("TR10Y", "10 Yıllık Tahvil", "10Y")]
+
+
+def _tv():
+    from borsapy._providers.tradingview import get_tradingview_provider
+    return get_tradingview_provider()
+
+
+def bonds_data() -> list[dict[str, Any]]:
+    """Türkiye devlet tahvili getirileri: TradingView (TVC:TR02Y...), olmazsa doviz.com."""
+    def load():
+        try:
+            tv = _tv()
+            qs = list(pool.map(lambda b: tv.get_quote(b[0], exchange="TVC"), BOND_TV))
+            out = [{"symbol": sym, "name": name, "maturity": mat, "yield": num(q.get("last")), "change": num(q.get("change")),
+                    "change_pct": num(q.get("change_percent")), "source": "TradingView"} for (sym, name, mat), q in zip(BOND_TV, qs)]
+            if any(r["yield"] is not None for r in out):
+                return out
+            raise RuntimeError("boş tahvil verisi")
+        except Exception as e:
+            note_error("Tahvil (TradingView)", e)
+        rows = records(bp.bonds())
+        for r in rows:
+            r["source"] = "doviz.com"
+        return rows
+
+    return cached("bonds", 900, load)
+
+
+@app.get("/api/bonds")
+def bonds():
+    try:
+        return bonds_data()
+    except Exception as e:
+        note_error("Tahvil getirileri (doviz.com)", e)
+        return []
+
+
+VIOP_CATS = {"index": "index_futures", "currency": "currency_futures", "stock": "stock_futures", "commodity": "commodity_futures"}
+
+
+@app.get("/api/viop")
+def viop(cat: str = "index"):
+    if cat not in VIOP_CATS:
+        raise HTTPException(400, "Geçersiz kategori")
+    try:
+        return cached(f"viop:{cat}", 300, lambda: records(getattr(bp.VIOP(), VIOP_CATS[cat])))
+    except Exception as e:
+        note_error("VİOP (İş Yatırım)", e)
+        return []
+
+
+# ==========================================================================
+# Kur & emtia, makro
+# ==========================================================================
+@app.get("/api/fx")
+def fx_all():
+    return list(pool.map(fx_quote, [a[0] for a in ASSETS]))
+
+
+@app.get("/api/macro")
+def macro():
+    def load():
+        out: dict[str, Any] = {}
+        inf = safe(lambda: bp.Inflation().tufe(limit=36))
+        if inf is not None and not inf.empty:
+            rows = inf.sort_values("YearMonth") if "YearMonth" in inf.columns else inf
+            out["inflation"] = [{"t": str(r.get("YearMonth")), "v": num(r.get("YearlyInflation")), "m": num(r.get("MonthlyInflation"))}
+                                for _, r in rows.iterrows()]
+        pr = safe(policy_history)
+        if pr is not None and len(pr):
+            pr = pr[pr.index >= pr.index.max() - pd.DateOffset(years=5)]
+            out["policy"] = [{"t": ts_str(i), "v": num(v)} for i, v in pr.items() if num(v) is not None]
+        out["usd"] = safe(lambda: fx_history("USD", "1y"), [])
+        return out
+
+    return cached("macro", 3600, load)
+
+
+# ==========================================================================
+# Kayıtlı veriler (veriler.json): izleme listesi, portföy, çizimler, notlar
+# ==========================================================================
+class State(BaseModel):
+    watchlist: list[str]
+    portfolio: list[dict[str, Any]]
+    drawings: dict[str, list[dict[str, Any]]] = {}
+    notes: dict[str, str] = {}
+
+
+@app.get("/api/state")
+def get_state():
+    if STATE_FILE.exists():
+        try:
+            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            return {**DEFAULT_STATE, **data}
+        except Exception:
+            pass
+    return DEFAULT_STATE
+
+
+@app.put("/api/state")
+def put_state(state: State):
+    STATE_FILE.write_text(json.dumps(state.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True}
+
+
+@app.post("/api/refresh")
+def refresh():
+    clear_cache()
+    return {"ok": True}
+
+
+# ==========================================================================
+# Tanı: hangi kaynak çalışıyor?
+# ==========================================================================
+@app.get("/api/tani")
+def diagnose():
+    """http://127.0.0.1:8765/api/tani"""
+    def check(fn):
+        try:
+            return {"ok": True, "ornek": str(fn())[:160]}
+        except Exception as e:
+            return {"ok": False, "hata": f"{type(e).__name__}: {str(e)[:200]}"}
+
+    from borsapy._providers.isyatirim_screener import get_screener_provider
+
+    tests = {
+        "TradingView fiyat": lambda: bp.Ticker("THYAO").info["last"],
+        "Yahoo fiyat": lambda: yahoo_quote("THYAO.IS")["last"],
+        "Yahoo toplu fiyat": lambda: len(yahoo_bulk_history(["THYAO", "GARAN", "ASELS"], "5d")),
+        "Borsa İstanbul endeks üyeleri": lambda: len(bp.Index("XU030").components),
+        "KAP bildirimler": lambda: len(bp.Ticker("THYAO").news),
+        "KAP beklenen bildirimler": lambda: len(bp.Ticker("THYAO").calendar),
+        "İş Yatırım oranlar": lambda: bp.Ticker("THYAO").fast_info.todict().get("pe_ratio"),
+        "İş Yatırım mali tablo": lambda: bp.Ticker("THYAO").get_income_stmt().shape,
+        "İş Yatırım temettü": lambda: len(bp.Ticker("THYAO").dividends),
+        "İş Yatırım tarama (ham sütunlar)": lambda: list(get_screener_provider().screen(criterias=[("7", "1", "50000", "False")])[0].keys()),
+        "Analist hedef (hedeffiyat)": lambda: bp.Ticker("THYAO").analyst_price_targets,
+        "TCMB faiz": lambda: num(policy_history().iloc[-1]),
+        "TCMB enflasyon": lambda: inflation_latest(),
+        "TEFAS": lambda: fund_info("AFA").get("price"),
+        "Tahvil (TradingView TVC)": lambda: _tv().get_quote("TR10Y", exchange="TVC").get("last"),
+        "Tahvil (doviz.com yedek)": lambda: len(bp.bonds()),
+        "VİOP (İş Yatırım)": lambda: len(bp.VIOP().index_futures),
+        "Ekonomik takvim (doviz.com)": lambda: len(bp.EconomicCalendar().events(period="1w")),
+        "Kur (canlidoviz)": lambda: bp.FX("USD").current.get("last"),
+    }
+    futs = {k: pool.submit(check, fn) for k, fn in tests.items()}
+    out = {k: f.result() for k, f in futs.items()}
+    out["son hatalar"] = errors
+    return out
+
+
+@app.get("/")
+def home():
+    return FileResponse(ROOT / "static" / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+if __name__ == "__main__":
+    import webbrowser
+
+    import uvicorn
+
+    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")

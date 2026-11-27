@@ -1,0 +1,62 @@
+BIST TERMİNAL
+=============
+
+Borsa İstanbul için kişisel bir web terminali. Fiyatlar yaklaşık 15 dakika gecikmelidir.
+Kişisel kullanım içindir, yatırım tavsiyesi değildir.
+
+AÇMAK
+  Mac     : baslat.command dosyasına sağ tıklayıp "Aç" deyin (sonraki seferlerde çift tık yeter).
+  Windows : baslat.bat dosyasına çift tıklayın.
+  Python 3.10 veya üstü gerekir (python.org). İlk açılışta paketler kurulur (1-2 dakika).
+  Tarayıcı kendiliğinden http://127.0.0.1:8765 adresini açar. Pencere açık kaldıkça çalışır.
+
+SAYFALAR
+  Ana         İzleme listesi, BIST 100 ve USD/TRY grafikleri
+  Piyasa      Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
+  Tarama      Temel tarama (F/K, PD/DD, temettü, ROE...), teknik tarama (RSI, SMA 200, MACD...),
+              karşılaştırma grafiği
+  Portföy     Hisse ve TEFAS fonları, kâr/zarar, dağılım
+  Alarmlar    Fiyat ve günlük hareket alarmları (uygulama açıkken dakikada bir kontrol edilir)
+  Kur&Emtia   Döviz, altın, gümüş, petrol + devlet tahvili getirileri + VİOP
+  Fonlar      TEFAS fon listesi, arama, fon ayrıntısı ve grafiği
+  Makro       TCMB faizi, enflasyon, kur grafikleri
+  Takvim      Ekonomik takvim (TR, ABD, Euro Bölgesi...)
+  Hisse       Grafik (indikatör + çizim) ve sekmeler: Özet, Mali tablolar, Analist, Temettü,
+              Ortaklık yapısı, Notlarım
+
+EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götürür)
+  THYAO                     hisse sayfası
+  EKLE ASELS GARAN          izleme listesine ekle      ÇIKAR ASELS   listeden çıkar
+  AL THYAO 100 285,50       portföye hisse ekle        SAT THYAO 40  portföyden düş
+  FONAL AFA 1000 1,23       portföye fon ekle
+  ALARM THYAO > 320         alarm (< altına iner, %5 günlük hareket)
+  PİYASA · TARAMA · TEKNİK · ALARMLAR · FONLAR · TAKVİM · TAHVİL · VİOP · KUR · MAKRO
+  KARŞILAŞTIR THYAO PGSUS XU100 USD
+  MALİ THYAO · ANALİST THYAO · TEMETTÜ THYAO · ORTAKLIK THYAO · NOT THYAO
+  YARDIM                    tüm komutlar
+
+VERİ KAYNAKLARI (resmi kaynaklar öncelikli; biri çalışmazsa yedeği kullanılır)
+  Endeks üyeleri ........ Borsa İstanbul (resmi dosya)  -> yedek: İş Yatırım, piyasa değerine göre
+  Şirket bildirimleri ... KAP (resmi)
+  Faiz, enflasyon ....... TCMB (resmi)
+  Fonlar ................ TEFAS / Takasbank (resmi)
+  Mali tablolar, oranlar, temettü, ortaklık, tarama, VİOP ... İş Yatırım (KAP raporlarından)
+  Fiyatlar, grafikler ... TradingView -> yedek: Yahoo Finance (~15 dk gecikmeli)
+  Kur, altın ............ canlidoviz / doviz.com -> yedek: Yahoo Finance
+  Tahvil, ekonomik takvim  doviz.com
+  Analist hedef fiyatları  hedeffiyat.com.tr (derleme)  ·  İş Yatırım görüşü
+
+SORUN OLURSA
+  Yardım sayfasındaki "Veri kaynakları > Kontrol et" düğmesi her kaynağı test eder.
+  Aynı bilgi tarayıcıda http://127.0.0.1:8765/api/tani adresinde de var.
+
+VERİLER
+  veriler.json  : izleme listesi, portföy, grafik çizimleri, notlar
+  alarmlar.json : alarmlar ve tetiklenme geçmişi
+  Klasörü taşırken veya yedeklerken bu iki dosyayı da alın.
+
+Görünüm: sağ üstteki güneş/ay düğmesi koyu ve açık tema arasında geçer; seçim tarayıcıda hatırlanır.
+Renkler static/tokens.css, ortak bileşenler static/bilesenler.css, sayfa stilleri static/app.css dosyasındadır.
+Yazı tipleri (Inter, JetBrains Mono) internetten yüklenir; bağlantı yoksa sistem yazı tipi kullanılır.
+
+Grafik kütüphanesi: TradingView Lightweight Charts (Apache 2.0, static/lwc-LICENSE.txt).

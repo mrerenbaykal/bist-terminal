@@ -1,0 +1,11 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Kişisel veriler (izleme listesi, portföy, çizimler, notlar, alarmlar)
+veriler.json
+alarmlar.json
