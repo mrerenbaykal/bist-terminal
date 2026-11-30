@@ -1,4 +1,4 @@
-# BIST Terminal
+# EB Terminal
 
 Borsa İstanbul için kişisel masaüstü terminali: izleme listesi, ısı haritası, hisse grafikleri (indikatör ve çizim araçlarıyla), temel ve teknik tarama, portföy, alarmlar, kur ve emtia, TEFAS fonları, makro veriler ve ekonomik takvim. Koyu ve açık tema.
 
