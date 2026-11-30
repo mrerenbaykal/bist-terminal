@@ -50,7 +50,8 @@ function renkA(ad, a) {
 <link rel="stylesheet" href="/static/ekler.css">
 <link rel="stylesheet" href="/static/ekran.css">
 </head>
-<body>
+<body class="locked">
+<div id="gate" class="gate"><div class="gate-b pn" role="dialog" aria-modal="true" aria-labelledby="gatet"><div id="gatec"><h1 id="gatet">EB Terminal</h1><p class="sub">Açılıyor…</p></div></div></div>
 <header class="top">
   <div class="tb1">
   <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1E3A8A"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#FFFFFF"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#FFFFFF"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#FFFFFF"/></svg><span><span class="b">EB</span><span class="d3">▸</span>TERMİNAL</span></a>
@@ -145,6 +146,7 @@ async function api(path, opts = {}) {
   try { r = await fetch(path, { ...opts, signal: ctl.signal }); }
   catch (e) { throw new Error(e.name === "AbortError" ? "Zaman aşımı" : "Bağlantı hatası"); }
   finally { clearTimeout(timer); }
+  if (r.status === 428 && !document.body.classList.contains("locked")) { location.reload(); return new Promise(() => {}); } // uygulama yeniden başlamış: onay ekranına dön
   if (!r.ok) {
     const { detail } = await r.json().catch(() => ({}));
     throw new Error(Array.isArray(detail) ? "Geçersiz veri (" + detail.map((x) => (x.loc || []).slice(1).join(".")).join(", ") + ")" : detail || r.statusText);
@@ -501,6 +503,7 @@ function viewPortfolio() {
       <div class="seg sm" role="group" aria-label="Birim" id="pfmode"></div>
       <div class="seg sm" role="group" aria-label="Performans dönemi" id="pfper"></div></div>
       <div class="pfpk" id="pfpk"></div>
+      <div class="pfsel" id="pfsel" hidden></div>
       <div class="chart pfpc" id="pfpc"><div class="empty">yükleniyor…</div></div>
       <div id="pfph"></div></section>`;
   const setType = (t) => {
@@ -835,7 +838,7 @@ const HELP_GROUPS = [
   ["İzleme listesi", [["EKLE ASELS GARAN", "Aktif listeye bir ya da daha çok hisse ekler"], ["ÇIKAR ASELS", "Listeden çıkarır"], ["LİSTE Temettü", "Belirtilen izleme listesine geçer (yoksa oluşturur)"]]],
   ["Portföy", [["AL THYAO 100 285,50", "100 adet, 285,50 ₺ maliyetle ekler; varsa ortalamayı günceller"], ["SAT THYAO 40", "40 adet düşer; adet yazmazsan pozisyonu siler"], ["FONAL AFA 1000 1,23", "TEFAS fonu ekler (kod, pay, birim maliyet)"], ["FONSAT AFA 500", "Fondan pay düşer; pay yazmazsan pozisyonu siler"]]],
   ["Alarm", [["ALARM THYAO > 320", "Fiyat 320'nin üstüne çıkınca"], ["ALARM THYAO < 300", "Fiyat 300'ün altına inince"], ["ALARM THYAO %5", "Günlük hareket %5'i geçince"]]],
-  ["Hisse sekmeleri", [["MALİ · SEKTÖR · ANALİST · TEMETTÜ THYAO", "Dolar/TL bilanço, marjlar, rakipler, analist ve temettü"], ["AI THYAO", "Yapay zekâ yorumu (kendi API anahtarınla)"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
+  ["Hisse sekmeleri", [["MALİ · SEKTÖR · ANALİST · TEMETTÜ THYAO", "Dolar/TL bilanço, marjlar, rakipler, analist ve temettü"], ["AI THYAO", "Yapay zekâ yorumu (Claude, OpenAI, Gemini ya da Ollama)"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
   ["Karşılaştırma ve grafikler", [["ÇOKLU THYAO ASELS XU100 XBANK", "4 grafiği aynı ekranda yan yana açar"], ["KARŞILAŞTIR THYAO PGSUS XU100 USD", "Yüzde getiri grafiği"], ["DOLAR · EURO · STERLİN", "Kur grafikleri"], ["ALTIN · ÇEYREK · ONS · GÜMÜŞ · PETROL · WTI", "Emtia grafikleri"], ["XU100 · XU030", "Endeks grafiği (indikatör, Fibonacci, cetvel ve çizim araçlarıyla)"]]],
   ["Klavye", [["/  ·  Ctrl+K", "Komut çubuğuna git"], ["↑ ↓ · Tab · Enter · Esc", "Önerilerde gez, tamamla, çalıştır, temizle"], ["Esc (komut dışında)", "Ana ekrana döner"]]],
 ];
@@ -1251,6 +1254,7 @@ input.addEventListener("keydown", (e) => {
 });
 input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) renderSugg(); }, 120));
 document.addEventListener("keydown", (e) => {
+  if (document.body.classList.contains("locked")) return;
   if (document.activeElement.tagName === "INPUT") return;
   if (e.key === "/" || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); input.focus(); }
   else if (e.key === "Escape" && current.view !== "ana") go("ana");
@@ -1279,7 +1283,7 @@ async function checkUpdate() {
 
 // ---------------------------------------------------------------- başlangıç
 (async function start() {
-  try { state = await api("/api/state"); } catch {}
+  await passGate(); // onaylanmadan hiçbir veri istenmez; kullanıcının verisi okunamazsa da ekran açılmaz
   state.drawings = state.drawings || {};
   if (typeof ensureWatchlists === "function") ensureWatchlists();
   loadStrip();

@@ -222,7 +222,24 @@ def tv_available() -> bool:
 
 
 def tv_ok() -> None:
-    _tv["fails"] = 0
+    """Başarılı istek: hata sayacı sıfırlanır; TradingView geçici olarak kapatıldıysa hemen yeniden açılır."""
+    with _tv_lock:
+        if not tv_available():
+            print("[bilgi] TradingView yeniden çalışıyor", flush=True)
+        _tv.update(fails=0, until=0.0)
+
+
+# Her istek ayrı bağlantı açar; açılışta hepsi birden gidince TradingView "çok fazla istek" (429) diyor
+_tv_gate = threading.BoundedSemaphore(6)
+
+
+def tv_call(fn: Callable[[], Any]) -> Any:
+    with _tv_gate:
+        return fn()
+
+
+class NoData(RuntimeError):
+    """Kaynak çalışıyor ama bu sembol/dönem için yeterli veri yok."""
 
 
 _tv_lock = threading.Lock()
@@ -230,6 +247,8 @@ _tv_lock = threading.Lock()
 
 def tv_fail(source: str, e: Exception) -> None:
     note_error(source, e)
+    if isinstance(e, NoData) or type(e).__name__ in ("TickerNotFoundError", "DataNotAvailableError"):
+        return  # verisi olmayan tek bir sembol, TradingView'i bütün uygulama için kapatmasın
     with _tv_lock:
         _tv["fails"] += 1
         if _tv["fails"] >= 3 and tv_available():
@@ -264,7 +283,7 @@ def stock_quote(symbol: str) -> dict[str, Any]:
     def load():
         if tv_available():
             try:
-                info = bp.Ticker(symbol).info
+                info = tv_call(lambda: bp.Ticker(symbol).info)
                 q = {
                     "last": num(info["last"]),
                     "change": num(safe(lambda: info["change"])),
@@ -298,7 +317,7 @@ def index_quote(symbol: str) -> dict[str, Any]:
     def load():
         if tv_available():
             try:
-                info = bp.Index(symbol).info
+                info = tv_call(lambda: bp.Index(symbol).info)
                 last = num(info.get("last"))
                 if last is None:
                     raise RuntimeError("boş endeks değeri")
@@ -382,25 +401,69 @@ def bulk_quotes(symbols: list[str]) -> dict[str, dict[str, Any]]:
 PERIOD_INTERVAL = {"1d": "5m", "5d": "30m", "1mo": "1d", "3mo": "1d", "6mo": "1d", "1y": "1d", "2y": "1d", "5y": "1wk"}
 
 
+TV_PROBE_EVERY = 15  # saniye
+_tv_probe_lock = threading.Lock()
+_tv_probe = {"last": 0.0}
+
+
+PERIOD_MONTHS = {"1mo": 1, "3mo": 3, "6mo": 6, "1y": 12, "2y": 24, "5y": 60}
+
+
+def trim_period(df: Any, period: str, today: Any = None) -> Any:
+    """TradingView geçmişini gerçek takvim dönemine kırpar.
+
+    borsapy dönemi gün sayısı kadar ÇUBUK olarak ister: "1y" için 365 işlem günü (~17 ay), "3mo" için ~4 ay gelir.
+    Kırpılmazsa getiriler ve 52 hafta değerleri yanlış döneme ait olur, Yahoo'ya geçildiğinde sonuç değişir.
+    """
+    if df is None or not len(df):
+        return df
+    days = df.index.tz_localize(None).normalize() if df.index.tz is not None else df.index.normalize()
+    if period in ("1d", "5d"):  # son 1 ya da 5 işlem günü
+        keep = sorted(set(days))[-int(period[0]):]
+        return df[days.isin(keep)]
+    if period not in PERIOD_MONTHS:
+        return df
+    end = pd.Timestamp(today) if today is not None else pd.Timestamp.now(tz="Europe/Istanbul").tz_localize(None)
+    return df[days >= end.normalize() - pd.DateOffset(months=PERIOD_MONTHS[period])]
+
+
+def _tv_history(kind: str, sym: str, period: str, interval: str):
+    df = tv_call(lambda: (bp.Ticker(sym) if kind == "stock" else bp.Index(sym)).history(period=period, interval=interval))
+    df = trim_period(df, period)
+    if df is None or len(df) < 2:
+        raise NoData(f"{sym} için TradingView geçmişi boş")
+    tv_ok()
+    return df
+
+
 def price_df(kind: str, symbol: str, period: str, interval: str):
-    """Hisse/endeks geçmişi: önce TradingView, olmazsa Yahoo."""
+    """Hisse/endeks geçmişi: önce TradingView, olmazsa Yahoo. Grafik çizmeye yetecek veri (en az 2 nokta) yoksa
+    NoData verir; eksik sonuç önbelleğe girmez, varsa eldeki son veri gösterilir."""
     sym = symbol.upper()
-    if tv_available():
+    tried = tv_available()
+    if tried:
         try:
-            df = (bp.Ticker(sym) if kind == "stock" else bp.Index(sym)).history(period=period, interval=interval)
-            if df is not None and len(df) >= 2:
-                tv_ok()
-                return df
-            raise RuntimeError("boş geçmiş")
+            return _tv_history(kind, sym, period, interval)
         except Exception as e:
             tv_fail("TradingView geçmiş", e)
-    if yf is None:
-        return None
-    try:
-        return yf.Ticker(f"{sym}.IS").history(period=period, interval=interval)
-    except Exception as e:
-        note_error("Yahoo geçmiş", e)
-        return None
+    if yf is not None:
+        try:
+            df = yf.Ticker(f"{sym}.IS").history(period=period, interval=interval)
+            if df is not None and "Close" in df.columns and df["Close"].count() >= 2:
+                return df
+        except Exception as e:
+            note_error("Yahoo geçmiş", e)
+    # Alt endekslerin çoğu Yahoo'da yok. TradingView geçici olarak kapatılmışsa süre dolmadan da arada bir denenir;
+    # düzelmişse tv_ok() hepsi için yeniden açar. Kilit: bekleyen diğer grafikler bu denemenin sonucunu kullanır.
+    if not tried:
+        with _tv_probe_lock:
+            if tv_available() or time.time() - _tv_probe["last"] >= TV_PROBE_EVERY:
+                _tv_probe["last"] = time.time()
+                try:
+                    return _tv_history(kind, sym, period, interval)
+                except Exception as e:
+                    note_error("TradingView geçmiş", e)
+    raise NoData(f"{sym} için fiyat geçmişi alınamadı")
 
 
 # --------------------------------------------------------------------------

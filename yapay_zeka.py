@@ -1,9 +1,9 @@
-"""Yapay zekâ ile hisse yorumu (Claude API, kullanıcının kendi anahtarıyla).
+"""Yapay zekâ ile hisse yorumu (sağlayıcı bağlantıları: ai_saglayici.py).
 
-- Anahtar dosyaya, yedeğe ya da git'e yazılmaz; işletim sisteminin parola kasasında saklanır
+- Her sağlayıcının anahtarı ayrı saklanır: dosyaya, yedeğe ya da git'e değil, işletim sisteminin parola kasasına
   (macOS Anahtar Zinciri, Windows Kimlik Bilgisi Yöneticisi). Arayüze hiçbir zaman geri gönderilmez.
-- Claude'a yalnızca hissenin herkese açık verileri ve kullanıcının yazdığı soru gider.
-  Portföy, maliyet, notlar ve alarmlar gönderilmez.
+- Seçilen sağlayıcıya yalnızca hissenin herkese açık verileri ve kullanıcının yazdığı soru gider.
+  Portföy, maliyet, notlar ve alarmlar gönderilmez. Ollama'da bunlar da bilgisayardan çıkmaz.
 - Yorum bilgilendirme amaçlıdır; al/sat/tut önerisi ve hedef fiyat üretilmemesi istenir.
 """
 
@@ -18,15 +18,13 @@ from typing import Any
 
 from starlette.concurrency import run_in_threadpool
 
+import ai_saglayici as ai
 import mali
 import temettu
 from core import inflation_latest, note_error, num, policy_rate, price_df
 
-MODEL = "claude-opus-5-5"
-MODEL_NAME = "Claude Opus 5.5"
-PRICE = (4.0, 20.0)  # $ / 1 milyon token (girdi, çıktı); yalnızca yaklaşık maliyet göstermek için
-MAX_TOKENS = 16000  # kısa bir yorum için bol; kullanıcının faturasına üst sınır koyar (düşünme dahil)
-SERVICE, ACCOUNT = "EB Terminal", "anthropic-api-key"
+SERVICE = "EB Terminal"
+ACCOUNTS = {"claude": "anthropic-api-key", "openai": "openai-api-key", "gemini": "gemini-api-key"}
 
 SYSTEM = """Sen Borsa İstanbul şirketlerinin verilerini sade Türkçeyle açıklayan bir analiz yardımcısısın. Okuyucu bireysel bir yatırımcı; verileri anlamak istiyor, kararı kendisi verecek.
 
@@ -54,80 +52,51 @@ class KeyStoreError(RuntimeError):
     pass
 
 
-_key: str | None = None  # her istekte parola kasasına sorulmasın
+_keys: dict[str, str] = {}  # her istekte parola kasasına sorulmasın
 
 
-def get_key() -> str | None:
-    global _key
-    if _key:
-        return _key
+def get_key(provider: str = "claude") -> str | None:
+    if provider not in ACCOUNTS:
+        return None
+    if provider not in _keys:
+        try:
+            import keyring
+
+            saved = keyring.get_password(SERVICE, ACCOUNTS[provider])
+            if saved:
+                _keys[provider] = saved
+        except Exception as e:
+            note_error("AI anahtarı", RuntimeError(type(e).__name__))
+    return _keys.get(provider) or (os.environ.get("ANTHROPIC_API_KEY") if provider == "claude" else None) or None
+
+
+def save_key(key: str, provider: str = "claude") -> None:
     try:
         import keyring
 
-        _key = keyring.get_password(SERVICE, ACCOUNT)
-    except Exception as e:
-        note_error("AI anahtarı", RuntimeError(type(e).__name__))
-    return _key or os.environ.get("ANTHROPIC_API_KEY") or None
-
-
-def save_key(key: str) -> None:
-    global _key
-    try:
-        import keyring
-
-        keyring.set_password(SERVICE, ACCOUNT, key)
+        keyring.set_password(SERVICE, ACCOUNTS[provider], key)
     except Exception as e:
         raise KeyStoreError("Anahtar işletim sisteminin parola kasasına kaydedilemedi") from e
-    _key = key
+    _keys[provider] = key
 
 
-def delete_key() -> None:
-    global _key
+def delete_key(provider: str = "claude") -> None:
     try:
         import keyring
 
-        if keyring.get_password(SERVICE, ACCOUNT) is not None:
-            keyring.delete_password(SERVICE, ACCOUNT)
+        if keyring.get_password(SERVICE, ACCOUNTS[provider]) is not None:
+            keyring.delete_password(SERVICE, ACCOUNTS[provider])
     except Exception as e:
         raise KeyStoreError("Anahtar parola kasasından silinemedi") from e
-    _key = None
+    _keys.pop(provider, None)
 
 
-def check_key(key: str) -> None:
-    """Anahtarı ücretsiz bir istekle (model bilgisi) doğrular; sorun varsa SDK hatası verir."""
-    import anthropic
-
-    with anthropic.Anthropic(api_key=key, timeout=20, max_retries=1) as client:
-        client.models.retrieve(MODEL)
-
-
-def explain_error(e: Exception) -> str:
-    """SDK hatasını kullanıcıya gösterilecek kısa Türkçe metne çevirir (özelden genele)."""
-    import anthropic
-
-    if isinstance(e, anthropic.AuthenticationError):
-        return "API anahtarı geçersiz ya da iptal edilmiş"
-    if isinstance(e, anthropic.PermissionDeniedError):
-        return "Bu API anahtarının gerekli izni yok"
-    if isinstance(e, anthropic.NotFoundError):
-        return f"Bu anahtarla {MODEL_NAME} modeline erişilemiyor"
-    if isinstance(e, anthropic.RateLimitError):
-        return "İstek sınırına ulaşıldı, biraz sonra yeniden dene"
-    if isinstance(e, anthropic.APITimeoutError):
-        return "Claude zamanında yanıt vermedi, yeniden dene"
-    if isinstance(e, anthropic.APIConnectionError):
-        return "Claude'a bağlanılamadı, internet bağlantını kontrol et"
-    if isinstance(e, anthropic.APIStatusError):
-        if e.status_code >= 500:
-            return "Claude şu an yoğun ya da kullanılamıyor, biraz sonra yeniden dene"
-        if e.status_code == 402 or "credit balance" in str(e.message).lower():
-            return "API hesabında yeterli bakiye yok (platform.claude.com üzerinden yükleyebilirsin)"
-        return f"İstek kabul edilmedi (hata {e.status_code})"
-    return "Yorum oluşturulurken beklenmeyen bir hata oldu"
+def providers() -> list[dict[str, Any]]:
+    return [{"id": k, **v, "configured": not v["needs_key"] or bool(get_key(k))} for k, v in ai.PROVIDERS.items()]
 
 
 # --------------------------------------------------------------------------
-# Claude'a gönderilen veri
+# Sağlayıcıya gönderilen veri
 # --------------------------------------------------------------------------
 def _technical(symbol: str, srv: Any) -> dict[str, Any] | None:
     df = price_df("stock", symbol, "2y", "1d")
@@ -220,39 +189,31 @@ def build_message(context: dict[str, Any], question: str) -> str:
     return f"<veri>\n{data}\n</veri>\n\n{ask}"
 
 
-async def analyze(symbol: str, question: str, key: str, srv: Any) -> AsyncIterator[dict[str, Any]]:
-    """Olaylar: status, text, done, error. Pencere kapanır ya da Durdur'a basılırsa Claude bağlantısı da kapanır."""
-    import anthropic
-
+async def analyze(symbol: str, question: str, key: str, srv: Any, provider: str = "claude",
+                  model: str = ai.CLAUDE_MODELS[0][0]) -> AsyncIterator[dict[str, Any]]:
+    """Olaylar: status, text, done, error. Pencere kapanır ya da Durdur'a basılırsa sağlayıcıyla bağlantı da kapanır."""
     try:
         yield {"t": "status", "v": "Hissenin verileri toplanıyor…"}
         context = await run_in_threadpool(build_context, symbol, srv)
         if not context.get("fiyat") and not context.get("mali"):
             yield {"t": "error", "v": f"{symbol} için yorumlanacak veri bulunamadı"}
             return
-        yield {"t": "status", "v": f"{MODEL_NAME} verileri inceliyor…"}
-        async with anthropic.AsyncAnthropic(api_key=key, timeout=180, max_retries=2) as client:
-            async with client.beta.messages.stream(
-                model=MODEL,
-                max_tokens=MAX_TOKENS,
-                thinking={"type": "adaptive"},
-                output_config={"effort": "medium"},
-                system=SYSTEM,
-                messages=[{"role": "user", "content": build_message(context, question)}],
-                # Güvenlik filtresi isteği yanlışlıkla reddederse Anthropic uygun başka bir modelle yeniden dener
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            ) as stream:
-                async for text in stream.text_stream:
-                    yield {"t": "text", "v": text}
-                msg = await stream.get_final_message()
-        if msg.stop_reason == "refusal":  # yarım kalan metin gösterilmez
-            yield {"t": "error", "v": "Claude bu isteği yanıtlamadı. Soruyu değiştirip yeniden dene.", "discard": True}
-            return
-        usage = msg.usage
-        cost = (usage.input_tokens * PRICE[0] + usage.output_tokens * PRICE[1]) / 1e6 if msg.model == MODEL else None
-        yield {"t": "done", "truncated": msg.stop_reason == "max_tokens", "input": usage.input_tokens,
-               "output": usage.output_tokens, "cost": cost, "missing": context["eksik"], "model": msg.model}
+        wait = " Model belleğe yükleniyorsa birkaç dakika sürebilir." if provider == "ollama" else ""
+        yield {"t": "status", "v": f"{ai.provider_name(provider)} verileri inceliyor…{wait}"}
+        events = ai.stream(provider, model, key, SYSTEM, build_message(context, question))
+        try:
+            async for kind, value in events:
+                if kind == "text":
+                    yield {"t": "text", "v": value}
+                elif value["reason"] == "refusal":  # yarım kalan metin gösterilmez
+                    yield {"t": "error", "v": f"{ai.provider_name(provider)} bu isteği yanıtlamadı. Soruyu değiştirip yeniden dene.",
+                           "discard": True}
+                else:
+                    yield {"t": "done", "truncated": value["reason"] == "length", "input": value["input"], "output": value["output"],
+                           "cost": ai.cost(value["model"], value["input"], value["output"]) if provider == "claude" else None,
+                           "missing": context["eksik"], "provider": ai.provider_name(provider), "model": value["model"]}
+        finally:
+            await events.aclose()
     except Exception as e:  # iptal (CancelledError) buraya düşmez, bağlantıyı kapatarak yukarı çıkar
         note_error("AI yorumu", RuntimeError(type(e).__name__))
-        yield {"t": "error", "v": explain_error(e)}
+        yield {"t": "error", "v": ai.explain_error(e, provider)}

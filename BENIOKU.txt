@@ -28,6 +28,10 @@ TARAYICIDA AÇMAK (geliştirici yolu, Python gerekir)
   Tarayıcı kendiliğinden http://127.0.0.1:8765 adresini açar. Pencere açık kaldıkça çalışır.
   Bu yolda veriler proje klasöründeki veriler.json ve alarmlar.json dosyalarındadır.
 
+AÇILIŞ BİLDİRİMİ
+  Uygulama her açıldığında kullanım bildirimi gösterilir. Kabul edilene kadar ekran açılmaz, sunucu veri
+  vermez ve alarmlar çalışmaz. "Kabul etmiyorum" uygulamayı kapatır.
+
 SAYFALAR
   Ana          Sekmeli çoklu izleme listesi ve en fazla 6 panel (endeks, kur/emtia, fon, hisse).
                "Özelleştir" ile panel ekleyin, değiştirin, taşıyın ya da kaldırın
@@ -37,6 +41,7 @@ SAYFALAR
   Tarama       Temel tarama (F/K, PD/DD, temettü, ROE...), teknik tarama (RSI, SMA 200, MACD...),
                karşılaştırma grafiği
   Portföy      Hisse ve TEFAS fonları, USD / Altın / XU100 / TÜFE reel getiri kıyaslaması,
+               performans grafiğinde çizgileri açıp kapatma ve ikili kıyas,
                12 aylık tahmini net temettü (aylık nakit akışı, net verim, YoC), CSV & JSON içe/dışa aktarma
   Alarmlar     Fiyat ve günlük hareket alarmları (uygulama açıkken dakikada bir kontrol edilir)
   Kur&Emtia    Döviz, altın, gümüş, petrol + devlet tahvili getirileri + VİOP
@@ -58,13 +63,19 @@ EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götür�
   LİSTE Temettü             yeni izleme listesine geçer / oluşturur
   YARDIM                    tüm komutlar
 
-YAPAY ZEKÂ YORUMU (isteğe bağlı, ücretli)
-  Hisse sayfasındaki "AI yorumu" sekmesi Claude Opus 5.5 kullanır. Herkes kendi Claude API anahtarını
-  girer (platform.claude.com; Claude aboneliğinden ayrıdır, kullandıkça ücretlendirilir). Yorum yalnızca
-  "Yorumla" düğmesine basınca başlar; sonunda token sayısı ve yaklaşık maliyet yazar.
-  Anahtar işletim sisteminin parola kasasında saklanır, yedek dosyalarına yazılmaz. Anthropic'e yalnızca
-  hissenin verileri ve sorunuz gider; portföy, notlar ve alarmlar gönderilmez.
-  Yorumlar bilgilendirme amaçlıdır, yatırım tavsiyesi değildir; yapay zekâ hata yapabilir.
+YAPAY ZEKÂ YORUMU (isteğe bağlı)
+  Hisse sayfasındaki "AI yorumu" sekmesinde sağlayıcı ve model seçilir:
+    Claude, OpenAI   kendi API anahtarınız gerekir, kullandıkça ücretlendirilir (aboneliklerden ayrıdır)
+    Gemini           kendi API anahtarınız gerekir, bazı modellerde sınırlı ücretsiz kullanım olabilir.
+                     18 yaş şartı vardır. Ücretsiz kullanımda Google gönderilenleri ürünlerini geliştirmek için
+                     kullanabilir ve insanlar inceleyebilir; sorunuza kişisel bilgi yazmayın.
+    Ollama           anahtar ve API ücreti yoktur. Ollama'yı (ollama.com) kurup bir model indirmeniz gerekir.
+                     Model bilgisayarınızda çalışır; bulut modelleri kullanılmaz.
+  Yorum yalnızca "Yorumla" düğmesine basınca başlar. Hata olursa başka sağlayıcıya geçilmez. Sağlayıcı bildirirse
+  token sayısı, Claude'da ayrıca yaklaşık maliyet yazar.
+  Her anahtar işletim sisteminin parola kasasında ayrı saklanır, yedeklere yazılmaz ve yalnızca kendi
+  sağlayıcısına gönderilir. Seçilen sağlayıcıya hissenin verileri ve sorunuz gider; portföy, notlar ve
+  alarmlar gönderilmez. Yorumlar bilgilendirme amaçlıdır, yatırım tavsiyesi değildir; yapay zekâ hata yapabilir.
 
 VERİ KAYNAKLARI (resmi kaynaklar öncelikli; biri çalışmazsa yedeği kullanılır)
   Endeks üyeleri ........ Borsa İstanbul (resmi dosya)  -> yedek: İş Yatırım, piyasa değerine göre
@@ -111,5 +122,9 @@ UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
 Görünüm: sağ üstteki güneş/ay düğmesi koyu ve açık tema arasında geçer; seçim tarayıcıda hatırlanır.
 Renkler static/tokens.css, ortak bileşenler static/bilesenler.css, sayfa stilleri static/app.css dosyasındadır.
 Yazı tipleri (Inter, JetBrains Mono) internetten yüklenir; bağlantı yoksa sistem yazı tipi kullanılır.
+
+LİSANS
+  Uygulamanın kendi kodu MIT lisanslıdır (LICENSE dosyası). Kütüphaneler kendi lisanslarına tabidir.
+  Piyasa verileri, logolar ve markalar MIT kapsamında değildir.
 
 Grafik kütüphanesi: TradingView Lightweight Charts (Apache 2.0, static/lwc-LICENSE.txt).

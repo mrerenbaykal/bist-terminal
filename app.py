@@ -47,6 +47,10 @@ class Api:
     def __init__(self) -> None:
         self.window = None
 
+    def quit(self) -> None:
+        """Açılış bildirimi kabul edilmezse uygulamayı kapatır."""
+        self.window.destroy()
+
     def save_file(self, name: str, content: str):
         res = self.window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name,
                                              file_types=("CSV dosyası (*.csv)", "Tüm dosyalar (*.*)"))

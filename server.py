@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -36,12 +36,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from core import (
+    NoData, trim_period, tv_call,
     ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_map, company_name,
     companies_list, errors, fx_history, fx_quote, index_members, index_quote, inflation_latest,
     note_error, num, ohlc, policy_history, policy_rate, pool, price_df, safe, series, stock_quote,
     ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
 )
 
+import ai_saglayici
 import logolar
 import mali
 import temettu
@@ -88,6 +90,25 @@ class SameOriginMiddleware:
 
 
 app = FastAPI(title="EB Terminal", lifespan=lifespan)
+notice_accepted = threading.Event()  # uygulama her açıldığında yeniden onay istenir (diske yazılmaz)
+NOTICE_OPEN = {"/api/ping", "/api/notice", "/api/notice/accept"}
+
+
+class NoticeMiddleware:
+    """Açılış bildirimi onaylanmadan hiçbir veri verilmez; kilit yalnızca ekranda değil sunucudadır."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and not notice_accepted.is_set():
+            path = scope["path"]
+            if path in ("/docs", "/redoc", "/openapi.json") or (path.startswith("/api/") and path not in NOTICE_OPEN):
+                return await JSONResponse({"detail": "Önce açılış bildirimini onayla"}, 428)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(NoticeMiddleware)
 app.add_middleware(SameOriginMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
@@ -282,57 +303,89 @@ def logo(symbol: str):
 # ==========================================================================
 # Yapay zekâ ile hisse yorumu (ayrıntı: yapay_zeka.py)
 # ==========================================================================
+AiProvider = Literal["claude", "openai", "gemini", "ollama"]
+AiKeyProvider = Literal["claude", "openai", "gemini"]  # Ollama yereldir, anahtar istemez
+
+
 class AiKey(BaseModel):
-    key: SecretStr = Field(min_length=20, max_length=300)  # SecretStr: hata mesajında ve günlükte görünmez
+    provider: AiKeyProvider = "claude"
+    key: SecretStr = Field(min_length=20, max_length=400)  # SecretStr: hata mesajında ve günlükte görünmez
 
 
 class AiRequest(BaseModel):
     symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}$")
     question: str = Field(default="", max_length=500)
+    provider: AiProvider = "claude"
+    model: str = Field(default=ai_saglayici.CLAUDE_MODELS[0][0], pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,150}$")
 
 
 @app.get("/api/ai/status")
 def ai_status():
-    return {"configured": bool(yapay_zeka.get_key()), "model": yapay_zeka.MODEL_NAME}
+    rows = yapay_zeka.providers()
+    return {"configured": rows[0]["configured"], "providers": rows}
+
+
+@app.get("/api/ai/models")
+def ai_models(provider: AiProvider):
+    key = yapay_zeka.get_key(provider)
+    if ai_saglayici.PROVIDERS[provider]["needs_key"] and not key:
+        raise HTTPException(400, "Önce API anahtarını ekle")
+    try:
+        return {"models": ai_saglayici.list_models(provider, key)}
+    except Exception as e:
+        note_error("AI model listesi", RuntimeError(type(e).__name__))
+        raise HTTPException(502, ai_saglayici.explain_error(e, provider))
 
 
 @app.post("/api/ai/key")
 def ai_save_key(body: AiKey):
-    import anthropic
-
     key = body.key.get_secret_value().strip()
+    if not key.isascii() or not key.isprintable() or " " in key:  # yapıştırırken karışan karakterler
+        raise HTTPException(400, "API anahtarı geçersiz karakter içeriyor")
     try:
-        yapay_zeka.check_key(key)
-        yapay_zeka.save_key(key)
-    except anthropic.AnthropicError as e:
-        raise HTTPException(400, yapay_zeka.explain_error(e))
+        ai_saglayici.check_key(body.provider, key)
+    except Exception as e:
+        note_error("AI anahtar doğrulama", RuntimeError(type(e).__name__))
+        raise HTTPException(400, ai_saglayici.explain_error(e, body.provider))
+    try:
+        yapay_zeka.save_key(key, body.provider)
     except yapay_zeka.KeyStoreError as e:
         raise HTTPException(500, str(e))
-    except (ValueError, UnicodeError):  # anahtara yapışmış geçersiz karakter (başlığa yazılamaz)
-        raise HTTPException(400, "API anahtarı geçersiz karakter içeriyor")
     return {"ok": True}
 
 
 @app.delete("/api/ai/key")
-def ai_delete_key():
+def ai_delete_key(provider: AiKeyProvider = "claude"):
     try:
-        yapay_zeka.delete_key()
+        yapay_zeka.delete_key(provider)
     except yapay_zeka.KeyStoreError as e:
         raise HTTPException(500, str(e))
-    return {"configured": bool(yapay_zeka.get_key())}
+    return {"configured": bool(yapay_zeka.get_key(provider))}
 
 
 @app.post("/api/ai/analyze")
 def ai_analyze(req: AiRequest):
-    key = yapay_zeka.get_key()
-    if not key:
+    key = yapay_zeka.get_key(req.provider)
+    if ai_saglayici.PROVIDERS[req.provider]["needs_key"] and not key:
         raise HTTPException(400, "Önce API anahtarını ekle")
 
     async def lines():
-        async for event in yapay_zeka.analyze(req.symbol, req.question.strip(), key, sys.modules[__name__]):
+        async for event in yapay_zeka.analyze(req.symbol, req.question.strip(), key or "", sys.modules[__name__],
+                                              req.provider, req.model):
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/notice")
+def notice_status():
+    return {"accepted": notice_accepted.is_set()}
+
+
+@app.post("/api/notice/accept")
+def notice_accept():
+    notice_accepted.set()
+    return {"accepted": True}
 
 
 @app.get("/api/ping")
@@ -535,7 +588,7 @@ def history(kind: str, symbol: str, period: str = "3mo"):
         raise HTTPException(400, "Geçersiz dönem")
     interval = PERIOD_INTERVAL[period]
 
-    def load():
+    def fetch():
         if kind in ("stock", "index"):
             return series(price_df(kind, symbol, period, interval))
         if kind == "fx":
@@ -545,12 +598,20 @@ def history(kind: str, symbol: str, period: str = "3mo"):
         if kind == "bond":
             if symbol not in [b[0] for b in BOND_TV]:
                 return []
-            return series(_tv().get_history(symbol, period=period, interval="1d" if interval.endswith("m") else interval, exchange="TVC"))
+            return series(trim_period(tv_call(lambda: _tv().get_history(symbol, period=period, interval="1d" if interval.endswith("m") else interval, exchange="TVC")), period))
         raise HTTPException(400, "Geçersiz tür")
 
-    ttl = 120 if period in ("1d", "5d") else 900
+    def load():
+        pts = fetch()
+        if len(pts) < 2:  # boş ya da tek noktalı sonuç saklanmaz; sonraki istekte yeniden denenir
+            raise NoData(f"{symbol} geçmişi boş")
+        return pts
+
+    intraday = period in ("1d", "5d")
+    # Endeks geçmişinin çoğu yalnızca TradingView'de var: son iyi hâli diskte de dursun, kesintide grafik boş kalmasın
+    keep = kind == "index" and symbol in INDEX_NAMES and not intraday
     try:
-        return cached(f"h:{kind}:{symbol}:{period}", ttl, load)
+        return cached(f"h:{kind}:{symbol}:{period}", 120 if intraday else 900, load, persist=keep)
     except HTTPException:
         raise
     except Exception as e:
@@ -854,9 +915,9 @@ def tech_row(sym: str, df: pd.DataFrame) -> dict[str, Any] | None:
             signals.append(("Ölüm kesişimi (50/200)", "down"))
     m = _crossed(macd, sig, 2)
     if m == 1:
-        signals.append(("MACD al sinyali", "up"))
+        signals.append(("MACD yukarı kesişim", "up"))
     elif m == -1:
-        signals.append(("MACD sat sinyali", "down"))
+        signals.append(("MACD aşağı kesişim", "down"))
     if last and hi52 and last >= hi52 * 0.98:
         signals.append(("52 hafta zirvesine yakın", "up"))
     if last and lo52 and last <= lo52 * 1.02:
@@ -989,6 +1050,7 @@ def check_alerts() -> int:
 
 
 def alert_loop():
+    notice_accepted.wait()  # bildirim onaylanmadan arka planda da çalışmaz
     while True:
         try:
             check_alerts()
@@ -1076,6 +1138,7 @@ def check_kap() -> int:
 
 
 def kap_loop():
+    notice_accepted.wait()
     time.sleep(20)  # açılışta ekranlar önce yüklensin
     while True:
         try:
@@ -1265,7 +1328,7 @@ def bonds_data() -> list[dict[str, Any]]:
     def load():
         try:
             tv = _tv()
-            qs = list(pool.map(lambda b: tv.get_quote(b[0], exchange="TVC"), BOND_TV))
+            qs = list(pool.map(lambda b: tv_call(lambda: tv.get_quote(b[0], exchange="TVC")), BOND_TV))
             out = [{"symbol": sym, "name": name, "maturity": mat, "yield": num(q.get("last")), "change": num(q.get("change")),
                     "change_pct": num(q.get("change_percent")), "source": "TradingView"} for (sym, name, mat), q in zip(BOND_TV, qs)]
             if any(r["yield"] is not None for r in out):
@@ -1413,6 +1476,17 @@ def _ffill(series: dict[str, float], days: list[str]) -> list[float | None]:
     return out
 
 
+def common_start(holdings: list[dict[str, float]], bench: list[dict[str, float]]) -> str:
+    """Bütün çizgilerin %0'dan başladığı ortak ilk gün.
+
+    Pozisyonların hepsinin fiyatı olan ilk gündür (yeni halka arz dönemi kısaltır). Kıyas serisi tatil farkıyla
+    en çok 10 gün geç başlıyorsa başlangıç ona kayar; daha geç başlayan seri dönemi kısaltmaz, gösterilmez.
+    """
+    start = max(min(h) for h in holdings)
+    limit = (date.fromisoformat(start) + timedelta(days=10)).isoformat()
+    return max([start, *(min(b) for b in bench if b and min(b) <= limit)])
+
+
 def _inflation_index(days: list[str]) -> list[float] | None:
     """Dönem başından itibaren birikimli aylık TÜFE (%). Açıklanmamış aylar düz kalır."""
     monthly = {x["t"][:7]: x["m"] for x in (safe(macro, {}) or {}).get("inflation", []) if x.get("m") is not None}
@@ -1461,24 +1535,23 @@ def portfolio_history(period: str = "1y"):
     missing = [p["symbol"] for p, h in zip(pf, hists) if len(h) < 2]
     if not have:
         return {"days": [], "series": {}, "holdings": [], "missing": missing, "dividends": None}
-    # Ortak başlangıç: her pozisyonun fiyatı olan ilk gün (yeni halka arzlar dönemi kısaltır)
-    start = max(min(h) for _, h in have)
+    usd_daily = usd_job.result()
+    bench = {"xu100": xu_job.result(), "usd": usd_daily, "gold": safe(lambda: ekler.gold_gram_daily(period, usd_daily), {}) or {}}
+    start = common_start([h for _, h in have], list(bench.values()))
     days = sorted({d for _, h in have for d in h if d >= start})
     cols = [_ffill(h, days) for _, h in have]
     value = [sum(num(p["qty"]) * (c[i] or 0) for (p, _), c in zip(have, cols)) for i in range(len(days))]
 
     def norm(vals):
-        base = next((v for v in vals if v), None)
+        base = vals[0] if vals else None  # ilk günde değeri olmayan seri başka bir günden başlatılıp kıyaslanmaz
         return [((v / base - 1) * 100) if v and base else None for v in vals]
 
-    usd_daily = usd_job.result()
-    gold_daily = safe(lambda: ekler.gold_gram_daily(period, usd_daily), {}) or {}
-    usd_ff = _ffill(usd_daily, days)
-    gold_ff = _ffill(gold_daily, days)
+    ff = {k: _ffill(v, days) for k, v in bench.items()}
+    usd_ff, gold_ff = ff["usd"], ff["gold"]
 
     series = {
         "portfolio": norm(value),
-        "xu100": norm(_ffill(xu_job.result(), days)),
+        "xu100": norm(ff["xu100"]),
         "usd": norm(usd_ff),
         "gold": norm(gold_ff),
     }

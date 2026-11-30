@@ -303,7 +303,7 @@ async function screenFundamental(el) {
 // Teknik tarama: sinyaller gruplanır (tasarım: TaramaTeknik)
 const SIG_GROUP = (t) => (/^RSI/.test(t) ? "RSI" : /SMA 200/.test(t) ? "SMA 200" : /kesişim/i.test(t) ? "Kesişimler" : /^MACD/.test(t) ? "MACD" : /52 hafta/.test(t) ? "52 hafta" : /^Hacim/.test(t) ? "Hacim" : "Diğer");
 const SIG_DESC = { "RSI aşırı satım": "RSI 30'un altında", "RSI aşırı alım": "RSI 70'in üstünde", "SMA 200 yukarı kırılım": "fiyat 200 günlük ortalamanın üstüne çıktı", "SMA 200 aşağı kırılım": "fiyat 200 günlük ortalamanın altına indi",
-  "Altın kesişim (50/200)": "SMA 50, SMA 200'ü yukarı kesti", "Ölüm kesişimi (50/200)": "SMA 50, SMA 200'ü aşağı kesti", "MACD al sinyali": "MACD sinyal çizgisini yukarı kesti", "MACD sat sinyali": "MACD sinyal çizgisini aşağı kesti",
+  "Altın kesişim (50/200)": "SMA 50, SMA 200'ü yukarı kesti", "Ölüm kesişimi (50/200)": "SMA 50, SMA 200'ü aşağı kesti", "MACD yukarı kesişim": "MACD sinyal çizgisini yukarı kesti", "MACD aşağı kesişim": "MACD sinyal çizgisini aşağı kesti",
   "52 hafta zirvesine yakın": "son bir yılın en yükseğine %2 yakın", "52 hafta dibine yakın": "son bir yılın en düşüğüne %2 yakın", "Hacim patlaması": "hacim 20 günlük ortalamanın 2 katından fazla" };
 async function screenTechnical(el) {
   const idx = current.scanIndex || "XU100";
@@ -1040,6 +1040,7 @@ async function renderPerf() {
     return;
   }
   const per = current.pfPer, mode = current.pfMode;
+  $("#pfsel").hidden = true; // çizgi seçimi yalnızca % kıyas grafiğinde, veri gelince görünür
   box.innerHTML = '<div class="empty">Fiyat geçmişi yükleniyor…</div>';
   let d;
   try { d = await api("/api/portfolio/history?period=" + per); }
@@ -1073,17 +1074,19 @@ async function renderPerf() {
       if (!vals || !vals.some((v) => v != null)) return;
       const s = chart.addSeries(L.LineSeries, { color: renk(tok), lineWidth: i === 0 ? 3 : 2, lineStyle: style, priceLineVisible: false, lastValueVisible: true, title: label });
       s.setData(d.days.map((t, j) => (vals[j] == null ? null : { time: t, value: vals[j] })).filter(Boolean));
-      lines.push([s, tok]);
+      lines.push({ key: k, label, tok, style, series: s, last: last(k) });
     });
     chart.timeScale().fitContent();
     const onTema = () => {
       if (!box.isConnected || pfChart !== chart) { window.removeEventListener("tema", onTema); return; }
       chart.applyOptions(themeOpts());
-      lines.forEach(([s, tok]) => s.applyOptions({ color: renk(tok) }));
+      lines.forEach((x) => x.series.applyOptions({ color: renk(x.tok) }));
     };
     window.addEventListener("tema", onTema);
-    const legend = PF_SERIES.filter(([k]) => d.series[k] && d.series[k].some((v) => v != null)).map(([, l, tok, style], i) => `<span class="pflg"><span class="sw" aria-hidden="true" style="border-top:${i === 0 ? 3 : 2}px ${["solid", "dotted", "dashed"][style]} var(--${tok})"></span>${l}</span>`).join("");
-    $("#pfph").innerHTML = `<div class="pflgs">${legend}${d.missing && d.missing.length ? `<span class="sub">Geçmişi alınamayan: ${d.missing.map(esc).join(", ")}</span>` : ""}</div><div id="pfht"></div>`;
+    const sel = $("#pfsel");
+    sel.hidden = false;
+    mountPerfToggles(sel, lines, () => chart.priceScale("right").applyOptions({ autoScale: true }));
+    $("#pfph").innerHTML = `${d.missing && d.missing.length ? `<div class="pflgs"><span class="sub">Geçmişi alınamayan: ${d.missing.map(esc).join(", ")}</span></div>` : ""}<div id="pfht"></div>`;
   }
   const dec = (r, v) => (r.type === "fund" || (v != null && v < 10) ? 4 : 2);
   sortableTable($("#pfht"), [

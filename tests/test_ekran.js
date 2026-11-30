@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ctx = { document: { addEventListener() {} }, esc, COUNTRY: { TR: "Türkiye", US: "ABD", EU: "Euro Bölgesi", DE: "Almanya", GB: "İngiltere", CN: "Çin", JP: "Japonya" } };
+const ctx = { fmt: (v, d) => v.toFixed(d).replace(".", ","), document: { addEventListener() {} }, esc, COUNTRY: { TR: "Türkiye", US: "ABD", EU: "Euro Bölgesi", DE: "Almanya", GB: "İngiltere", CN: "Çin", JP: "Japonya" } };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../static/ekran.js"), "utf8") + "\nthis.countryCode = countryCode; this.flashCls = flashCls;", ctx);
 
@@ -41,4 +41,25 @@ test("AI metni HTML çalıştıramaz, yalnızca izinli biçim uygulanır", () =>
 test("logo: geçersiz sembol için istek atılmaz", () => {
   assert.match(ctx.logoHtml("THYAO"), /src="\/api\/logo\/THYAO"/);
   assert.doesNotMatch(ctx.logoHtml('"><img'), /<img/);
+});
+
+test("performans: çizgi aç/kapat, en az biri açık kalır", () => {
+  const all = ["portfolio", "xu100", "usd", "gold", "inflation"], same = (a, b) => assert.deepEqual([...a], b);
+  same(ctx.togglePerf(all, ["portfolio", "xu100"], "xu100"), ["portfolio"]);
+  same(ctx.togglePerf(all, ["portfolio"], "portfolio"), ["portfolio"]);
+  same(ctx.togglePerf(all, ["gold"], "portfolio"), ["portfolio", "gold"]);
+  const store = (v) => { ctx.localStorage = { getItem: () => v }; };
+  store(null); same(ctx.perfSelection(all), ["portfolio", "xu100"]);
+  store('["usd","gold","yok"]'); same(ctx.perfSelection(all), ["usd", "gold"]);
+  store("bozuk{"); same(ctx.perfSelection(all), ["portfolio", "xu100"]);
+  store('["gold"]'); same(ctx.perfSelection(["portfolio", "xu100"]), ["portfolio"]);
+});
+
+test("performans: ikili kıyas metni", () => {
+  const names = { portfolio: "Portföy", xu100: "BIST 100", usd: "USD/TRY" }, v = { portfolio: 14.1, xu100: -1.5, usd: 19.7 }, f = (k) => v[k];
+  assert.equal(ctx.perfPairText(["portfolio", "xu100"], names, f), "Portföy, BIST 100 karşısında 15,6 puan önde");
+  assert.equal(ctx.perfPairText(["portfolio", "usd"], names, f), "Portföy, USD/TRY karşısında 5,6 puan geride");
+  assert.equal(ctx.perfPairText(["portfolio"], names, f), "");
+  assert.equal(ctx.perfPairText(["portfolio", "xu100", "usd"], names, f), "");
+  assert.equal(ctx.perfPairText(["portfolio", "xu100"], names, () => null), "");
 });

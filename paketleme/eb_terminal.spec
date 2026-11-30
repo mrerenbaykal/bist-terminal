@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 sys.path.insert(0, ROOT)
 from paths import APP_NAME, APP_VERSION  # noqa: E402
 
-datas = [(os.path.join(ROOT, "static"), "static")]
+datas = [(os.path.join(ROOT, "static"), "static"), (os.path.join(ROOT, "LICENSE"), ".")]
 binaries, hidden = [], []
 # Veri dosyaları, ikili kütüphaneler ve dinamik içe aktarmalar (borsapy sağlayıcıları, curl_cffi, sertifikalar)
 for pkg in ("borsapy", "yfinance", "curl_cffi", "certifi", "tzdata"):
@@ -19,10 +19,23 @@ for pkg in ("borsapy", "yfinance", "curl_cffi", "certifi", "tzdata"):
     datas += d
     binaries += b
     hidden += h
-hidden += collect_submodules("uvicorn") + collect_submodules("anthropic")
+hidden += collect_submodules("uvicorn") + collect_submodules("anthropic") + collect_submodules("openai")
 # keyring, parola kasası eklentisini paket bilgisinden bulur; bilgi de pakete girmeli
 hidden += collect_submodules("keyring.backends")
 datas += copy_metadata("keyring")
+
+# PyMuPDF AGPL ya da ticari lisanslıdır, MIT lisanslı bu uygulamayla dağıtılmaz. borsapy onu yalnızca KAP'taki fon
+# varlık PDF'leri için ister; uygulama bu özelliği kullanmaz. onnxruntime yalnızca PyMuPDF için gelir (paketi büyütür).
+NOT_BUNDLED = ("pymupdf", "pymupdf4llm", "pymupdf_layout", "fitz", "mupdf", "onnxruntime")
+
+
+def is_excluded(name):
+    """Modül, dosya ya da klasör adının herhangi bir parçası paketlenmemesi gerekenlerden mi?"""
+    parts = name.replace("\\", "/").replace(".", "/").lower().split("/")
+    return any(p in NOT_BUNDLED or "mupdf" in p for p in parts)
+
+
+hidden = [h for h in hidden if not is_excluded(h)]
 
 a = Analysis(
     [os.path.join(ROOT, "app.py")],
@@ -30,9 +43,12 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=hidden,
-    excludes=["tkinter", "matplotlib", "IPython", "pytest", "notebook", "PyInstaller"],
+    excludes=["tkinter", "matplotlib", "IPython", "pytest", "notebook", "PyInstaller", *NOT_BUNDLED],
     noarchive=False,
 )
+leaked = sorted({item[0] for toc in (a.pure, a.binaries, a.datas) for item in toc if is_excluded(item[0])})
+if leaked:
+    raise SystemExit(f"Derleme durduruldu: dağıtılmaması gereken paket bulundu: {leaked[:10]}")
 pyz = PYZ(a.pure)
 
 if sys.platform == "darwin":

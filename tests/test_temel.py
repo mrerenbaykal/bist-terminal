@@ -8,6 +8,7 @@ tests/veri içindeki dosyalar İş Yatırım'dan 30.11.2026'da alınmış gerçe
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -28,6 +29,7 @@ import ekler  # noqa: E402
 import keyring  # noqa: E402
 import logolar  # noqa: E402
 import mali  # noqa: E402
+import pandas as pd  # noqa: E402
 import paths  # noqa: E402
 import server  # noqa: E402
 import temettu  # noqa: E402
@@ -37,6 +39,8 @@ from keyring.backend import KeyringBackend  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tests"))
 import sahte_claude  # noqa: E402
+
+server.notice_accepted.set()  # açılış onayı NoticeTests içinde ayrıca sınanır
 
 THYAO = json.loads((ROOT / "tests/veri/thyao.json").read_text("utf-8"))
 BIMAS = json.loads((ROOT / "tests/veri/bimas.json").read_text("utf-8"))
@@ -324,7 +328,7 @@ class AiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.old_ring, self.ring = keyring.get_keyring(), MemoryKeyring()
         keyring.set_keyring(self.ring)
-        yapay_zeka._key = None
+        yapay_zeka._keys.clear()
         self.claude, url = sahte_claude.start()
         env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
         self.patches = [mock.patch.dict(os.environ, {**env, "ANTHROPIC_BASE_URL": url}, clear=True),
@@ -339,7 +343,7 @@ class AiTests(unittest.TestCase):
         self.claude.shutdown()
         self.claude.server_close()
         keyring.set_keyring(self.old_ring)
-        yapay_zeka._key = None
+        yapay_zeka._keys.clear()
 
     def analyze(self, **body):
         r = self.c.post("/api/ai/analyze", json={"symbol": "THYAO", **body})
@@ -429,6 +433,170 @@ class AiTests(unittest.TestCase):
             self.assertEqual(set(ctx["eksik"]), {"ozet", "teknik", "mali", "sektor_kiyasi", "temettu", "analistler"})
         finally:
             self.patches[1].start()
+
+
+class PriceHistoryTests(unittest.TestCase):
+    """30.11.2026: TradingView 429 verince BIST Maden paneli boş kaldı (Yahoo'da yalnızca 1 nokta vardı)."""
+
+    def setUp(self) -> None:
+        core.clear_cache()
+        core._tv.update(fails=0, until=0.0)
+        core._tv_probe["last"] = 0.0
+        self.tv_calls, self.tv_up, self.tv_rows, self.yahoo_rows = 0, True, 60, 1
+        test = self
+
+        class FakeIndex:
+            def __init__(self, sym):
+                pass
+
+            def history(self, period, interval):
+                test.tv_calls += 1
+                if not test.tv_up:
+                    raise RuntimeError("Handshake status 429 Too Many Requests")
+                return test.frame(test.tv_rows)
+
+        yahoo = mock.Mock()
+        yahoo.Ticker.return_value.history.side_effect = lambda **kw: self.frame(self.yahoo_rows)
+        for p in (mock.patch.object(core.bp, "Index", FakeIndex), mock.patch.object(core.bp, "Ticker", FakeIndex),
+                  mock.patch.object(core, "yf", yahoo)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(core._tv.update, fails=0, until=0.0)
+        for f in core.CACHE_DIR.glob("*.json"):
+            f.unlink()
+
+    @staticmethod
+    def frame(n):
+        return pd.DataFrame({"Close": [100.0 + i for i in range(n)]}, index=pd.date_range(end=pd.Timestamp.now().normalize(), periods=n))
+
+    def pause_tv(self, seconds=600):
+        core._tv["until"] = time.time() + seconds
+
+    def test_single_point_is_not_cached_and_recovers(self) -> None:
+        self.tv_up = False
+        self.assertEqual(server.history("index", "XMADN", "3mo"), [])
+        self.tv_up = True
+        self.assertEqual(len(server.history("index", "XMADN", "3mo")), 60)  # 15 dakika beklemeden
+
+    def test_paused_tradingview_is_probed_and_reopened(self) -> None:
+        self.pause_tv()
+        self.assertEqual(len(server.history("index", "XMADN", "3mo")), 60)
+        self.assertTrue(core.tv_available())
+
+    def test_probe_is_rate_limited(self) -> None:
+        self.pause_tv()
+        self.tv_up = False
+        for period in ("1mo", "3mo", "6mo", "1y"):
+            self.assertEqual(server.history("index", "XMADN", period), [])
+        self.assertEqual(self.tv_calls, 1)
+        self.assertFalse(core.tv_available())
+
+    def test_yahoo_is_used_without_probe_when_it_has_data(self) -> None:
+        self.pause_tv()
+        self.yahoo_rows = 65
+        self.assertEqual(len(server.history("index", "XU100", "3mo")), 65)
+        self.assertEqual(self.tv_calls, 0)
+
+    def test_last_good_chart_survives_outage_and_restart(self) -> None:
+        self.assertEqual(len(server.history("index", "XMADN", "3mo")), 60)
+        core.clear_cache()  # uygulama yeniden açıldı
+        self.tv_up = False
+        with mock.patch.object(core.time, "time", return_value=time.time() + 3600):  # diskteki kopyanın süresi doldu
+            self.assertEqual(len(server.history("index", "XMADN", "3mo")), 60)
+
+    def test_symbols_without_data_do_not_pause_tradingview(self) -> None:
+        self.tv_rows = 1
+        for i in range(5):
+            server.history("stock", f"YENI{i}", "3mo")
+        self.assertTrue(core.tv_available())
+        self.tv_up = False
+        for i in range(3):
+            server.history("stock", f"HATA{i}", "3mo")
+        self.assertFalse(core.tv_available())  # gerçek hatalar yine devreyi açar
+
+    def test_tradingview_bars_are_trimmed_to_calendar_period(self) -> None:
+        """borsapy "1y" için 365 işlem günü (20.06.2025 - 30.11.2026) döndürüyordu."""
+        days = pd.bdate_range(end="2026-11-30 09:00", periods=365, tz="Europe/Istanbul")
+        df = pd.DataFrame({"Close": range(365)}, index=days)
+        self.assertLess(str(days[0])[:10], "2025-07-15")
+        for period, first in (("1y", "2025-12-01"), ("6mo", "2026-06-01"), ("3mo", "2026-08-31"), ("1mo", "2026-10-30")):
+            out = core.trim_period(df, period, "2026-11-30 21:00")
+            self.assertEqual((str(out.index[0])[:10], str(out.index[-1])[:10]), (first, "2026-11-30"), period)
+        hours = pd.DatetimeIndex([f"2026-11-{d} {h}:00" for d in (20, 23, 24, 25, 26, 27, 30) for h in (10, 17)]).tz_localize("Europe/Istanbul")
+        intra = pd.DataFrame({"Close": range(14)}, index=hours)
+        self.assertEqual(len(core.trim_period(intra, "1d")), 2)
+        self.assertEqual(str(core.trim_period(intra, "5d").index[0])[:10], "2026-11-24")
+
+    def test_comparison_lines_share_the_same_start(self) -> None:
+        a, b = {"2025-12-01": 1.0}, {"2025-12-03": 1.0}
+        self.assertEqual(server.common_start([a], [a, b]), "2025-12-03")  # tatil farkı: ortak güne kayar
+        self.assertEqual(server.common_start([a], [{"2026-06-01": 1.0}, {}]), "2025-12-01")  # çok geç başlayan dönemi kısaltmaz
+        self.assertEqual(server.common_start([a, {"2026-03-02": 1.0}], [a]), "2026-03-02")  # yeni halka arz
+
+    def test_connections_are_limited(self) -> None:
+        now, peak, lock = 0, 0, threading.Lock()
+
+        def job():
+            nonlocal now, peak
+            with lock:
+                now += 1
+                peak = max(peak, now)
+            time.sleep(0.02)
+            with lock:
+                now -= 1
+
+        threads = [threading.Thread(target=core.tv_call, args=(job,)) for _ in range(20)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(peak, 6)
+
+
+class NoticeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        server.notice_accepted.clear()
+        self.addCleanup(server.notice_accepted.set)
+        self.c = TestClient(server.app, base_url="http://127.0.0.1:18765")
+
+    def test_every_endpoint_is_locked_until_accepted(self) -> None:
+        checked = 0
+        for path, methods in self.c.app.openapi()["paths"].items():
+            if path in server.NOTICE_OPEN or not path.startswith("/api/"):
+                continue
+            for method in methods:
+                r = self.c.request(method.upper(), re.sub(r"\{\w+\}", "X", path), json={} if method in ("post", "put") else None)
+                self.assertEqual(r.status_code, 428, (method, path))
+                checked += 1
+        self.assertGreater(checked, 40)
+        self.assertEqual(self.c.get("/openapi.json").status_code, 428)
+        self.assertEqual(self.c.get("/api/ping").json()["app"], "eb-terminal")
+        self.assertIn('class="locked"', self.c.get("/").text)
+
+    def test_accept_unlocks_and_is_not_persisted(self) -> None:
+        self.assertFalse(self.c.get("/api/notice").json()["accepted"])
+        # Başka bir site kullanıcı adına onaylayamaz
+        self.assertEqual(self.c.post("/api/notice/accept", headers={"Origin": "https://kotu.example"}).status_code, 403)
+        self.assertFalse(server.notice_accepted.is_set())
+        before = sorted(p.name for p in server.DATA_DIR.iterdir())
+        self.assertEqual(self.c.post("/api/notice/accept").status_code, 200)
+        self.assertEqual(self.c.get("/api/state").status_code, 200)
+        self.assertEqual(sorted(p.name for p in server.DATA_DIR.iterdir()), before)  # her açılışta yeniden sorulur
+
+    def test_background_alerts_wait_for_acceptance(self) -> None:
+        started = threading.Event()
+
+        def check():
+            started.set()
+            raise SystemExit  # döngüyü bitir
+
+        with mock.patch.object(server, "check_alerts", check):
+            t = threading.Thread(target=server.alert_loop, daemon=True)
+            t.start()
+            self.assertFalse(started.wait(0.2))
+            server.notice_accepted.set()
+            self.assertTrue(started.wait(2))
+            t.join(2)
 
 
 class MigrationTests(unittest.TestCase):

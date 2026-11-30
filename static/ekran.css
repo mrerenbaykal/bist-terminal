@@ -44,8 +44,14 @@
 .dlg .in { width: 100%; font-family: var(--font-ui); }
 .dlg #ppm { min-height: 18px; margin-top: 8px; }
 
+.prt { height: 30px; margin-top: 10px; padding: 0 12px; }
+
 /* AI yorumu */
 .ai { max-width: 860px; padding: 16px; font-size: 13.5px; line-height: 1.6; }
+.ai-p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.ai-p select { flex: 0 1 340px; min-width: 200px; font-family: var(--font-ui); }
+.ai-p .btn2 { height: 34px; padding: 0 12px; }
+.ai-p button:disabled, .ai-f button:disabled { opacity: .45; cursor: not-allowed; }
 .ai-f { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-f .in { flex: 1 1 300px; font-family: var(--font-ui); }
 .ai-f button { height: 34px; padding: 0 16px; }
@@ -57,3 +63,28 @@
 .ai-n { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.6; }
 .ai a { color: var(--link); }
 .lnkb { padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Açılış onayı: kabul edilene kadar uygulamanın kendisi görünmez ve odaklanamaz */
+body.locked { overflow: hidden; }
+body.locked > :not(#gate) { visibility: hidden !important; }
+.gate { position: fixed; inset: 0; z-index: 100; display: flex; padding: 20px; overflow: auto; background: var(--bg); }
+.gate-b { width: min(640px, 100%); margin: auto; padding: 24px 26px; font-size: 13.5px; line-height: 1.6; }
+.gate h1 { margin: 0 0 12px; font: 700 20px var(--font-ui); color: var(--text); }
+.gate p { margin: 0 0 12px; }
+.gate ul { margin: 0 0 16px; padding-left: 20px; color: var(--text2); }
+.gate li { margin-bottom: 8px; }
+.gate li b { color: var(--text); }
+.gate-c { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel2); font-weight: 600; cursor: pointer; }
+.gate-c input { width: 18px; height: 18px; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--accent); }
+.gate-m { min-height: 20px; margin: 8px 0; }
+.gate .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Performans: çizgi seçimi */
+.pfsel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px 0; font-size: 12px; }
+.pfsel[hidden] { display: none; }
+.pline { display: inline-flex; align-items: center; gap: 7px; }
+.pline .sw { width: 18px; }
+.pline:not(.on) { color: var(--text3); text-decoration: line-through; }
+.pline:not(.on) .sw { opacity: .4; }
+.pfpair { font-weight: 600; color: var(--accentText); }
+.pfpair .sub { font-weight: 400; }

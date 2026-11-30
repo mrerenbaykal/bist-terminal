@@ -131,17 +131,37 @@ async function fillPanelHead(sec, p) {
 }
 
 function drawPanel(sec, p) {
-  const el = sec.querySelector(".chart");
   fillPanelHead(sec, p);
-  api(`/api/history/${p.kind}/${encodeURIComponent(p.symbol)}?period=${p.period}`).then((pts) => {
+  fillPanelChart(sec, p);
+}
+
+// Veri gelmezse paneli boş bırakmaz: Yeniden dene düğmesi çıkar, dakikalık yenilemede kendiliğinden de denenir
+function fillPanelChart(sec, p) {
+  const el = sec.querySelector(".chart");
+  if (el.dataset.busy) return;
+  el.dataset.busy = "1";
+  const failed = () => {
+    if (!el.isConnected) return;
+    el.dataset.retry = "1";
+    el.innerHTML = '<div class="empty">Grafik verisi şu an alınamadı. Birazdan yeniden denenecek.<br><button type="button" class="btn2 prt">Yeniden dene</button></div>';
+    el.querySelector(".prt").onclick = () => { el.innerHTML = '<div class="empty">yükleniyor…</div>'; fillPanelChart(sec, p); };
+  };
+  api(`/api/history/${p.kind}/${encodeURIComponent(p.symbol)}?period=${p.period}`).finally(() => delete el.dataset.busy).then((pts) => {
     if (!el.isConnected) return;
     const ok = (pts || []).filter((x) => x.v != null), lastV = ok.length ? ok[ok.length - 1].v : null;
+    if (ok.length < 2) return failed();
+    delete el.dataset.retry;
     lineChart(el, pts, { dec: p.kind === "fund" || (p.kind === "fx" && lastV != null && lastV < 100) ? 4 : 2, ...(p.kind === "fx" || p.kind === "fund" ? { color: "var(--blue)" } : {}) });
     const pf = sec.querySelector("[data-pf]");
     if (pf && ok.length > 1) pf.innerHTML = `${PER_LBL[p.period]} <span class="m" style="color:var(--text)">${pct((lastV / ok[0].v - 1) * 100)}</span>`;
-  }).catch(() => { if (el.isConnected) el.innerHTML = '<div class="empty">Grafik verisi alınamadı</div>'; });
+  }).catch(failed);
 }
-const refreshPanelHeads = () => document.querySelectorAll("#hpanels section[data-i]").forEach((sec) => { const p = homePanels()[+sec.dataset.i]; if (p) fillPanelHead(sec, p); });
+const refreshPanelHeads = () => document.querySelectorAll("#hpanels section[data-i]").forEach((sec) => {
+  const p = homePanels()[+sec.dataset.i];
+  if (!p) return;
+  fillPanelHead(sec, p);
+  if (sec.querySelector(".chart").dataset.retry) fillPanelChart(sec, p);
+});
 
 // Panel seçme penceresi: {kind, symbol, period} ya da vazgeçilirse null
 async function pickPanel(title, cur) {
@@ -200,50 +220,105 @@ const aiResults = {}; // sekmeler arasında gezerken aynı yorum için yeniden �
 let aiRun = null;
 function stopAi() { if (aiRun) { aiRun.abort(); aiRun = null; } }
 
+// Sağlayıcıya göre kurulum adımları ve verinin nereye gittiği. Metinler resmî belgelere göredir (30.11.2026).
+const AI_INFO = {
+  claude: { url: "https://platform.claude.com/", site: "platform.claude.com", hint: "sk-ant-…",
+    setup: "API, Claude aboneliğinden ayrıdır ve kullandıkça ücretlendirilir.",
+    privacy: "Hissenin verileri ve yazdığın soru <b>Anthropic</b>'e gönderilir. Her yorum kendi API hesabından ücretlendirilir." },
+  openai: { url: "https://platform.openai.com/", site: "platform.openai.com", hint: "sk-…",
+    setup: "API, ChatGPT aboneliğinden ayrıdır ve kullandıkça ücretlendirilir.",
+    privacy: "Hissenin verileri ve yazdığın soru <b>OpenAI</b>'a gönderilir. Yanıtın OpenAI hesabında saklanmaması istenir; OpenAI, kötüye kullanım denetimi için kayıtları 30 güne kadar tutabildiğini belirtir. Her yorum kendi API hesabından ücretlendirilir." },
+  gemini: { url: "https://aistudio.google.com/apikey", site: "aistudio.google.com/apikey", hint: "Gemini API anahtarı",
+    setup: "Bazı modellerde sınırlı ücretsiz kullanım olabilir; ücretli planda kullandıkça ödenir. Google, API'yi kullanmak için <b>18 yaş</b> şartı koyar.",
+    privacy: "Hissenin verileri ve yazdığın soru <b>Google</b>'a gönderilir. <b>Ücretsiz kullanımda</b> Google gönderilenleri ürünlerini geliştirmek için kullanabilir ve insanlar inceleyebilir: <b>soruna kişisel ya da gizli bilgi yazma.</b> Ücretli planda yorumlar kendi hesabından ücretlendirilir." },
+  ollama: { url: "https://ollama.com/", site: "ollama.com",
+    privacy: "Model bu bilgisayarda çalışır: hissenin verileri ve yazdığın soru AI için <b>bilgisayarından çıkmaz</b>, API ücreti yoktur. Yalnızca yerel modeller kullanılır, bulut modelleri kapalıdır. Küçük modeller Türkçede ve rakamlarda daha sık hata yapar, al/sat önerisi vermeme talimatına uymayabilir." },
+};
+const aiPref = {
+  get: (k) => { try { return localStorage.getItem("eb-ai-" + k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem("eb-ai-" + k, v); } catch {} },
+};
+
 async function tabAi(el, s) {
   stopAi();
+  const seq = (tabAi.seq = (tabAi.seq || 0) + 1);
+  // Sekme, hisse ya da sağlayıcı bu arada değiştiyse eski yanıt ekrana yazılmaz
+  const here = () => seq === tabAi.seq && el.isConnected && current.symbol === s && current.stockTab === "ai";
   el.innerHTML = '<div class="empty">yükleniyor…</div>';
   let st;
-  try { st = await api("/api/ai/status"); } catch (e) { if (el.isConnected) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  if (!el.isConnected || current.symbol !== s || current.stockTab !== "ai") return;
-  if (!st.configured) return aiSetup(el, s, st);
+  try { st = await api("/api/ai/status"); } catch (e) { if (here()) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!here()) return;
+  const prov = st.providers.find((p) => p.id === aiPref.get("saglayici")) || st.providers[0], info = AI_INFO[prov.id];
   el.innerHTML = `<div class="ai">
-    <form class="ai-f" id="aif"><input class="in" id="aiq" maxlength="500" autocomplete="off" aria-label="Soru (isteğe bağlı)" placeholder="İsteğe bağlı soru: ör. Borçluluğu riskli mi?"><button class="btn" id="aigo">Yorumla</button><button type="button" class="btn2" id="aistop" hidden>Durdur</button></form>
+    <div class="ai-p"><span class="sub">Sağlayıcı</span><div class="seg" role="group" aria-label="AI sağlayıcısı" id="aiprov">${segHtml(st.providers.map((p) => [p.id, p.name]), prov.id)}</div></div>
+    <div id="aibody"></div></div>`;
+  segBind($("#aiprov"), (k) => { if (k !== prov.id) { aiPref.set("saglayici", k); tabAi(el, s); } });
+  if (!prov.configured) return aiSetup(el, s, prov, info);
+
+  $("#aibody").innerHTML = `<div class="ai-p"><label class="sub" for="aimodel">Model</label><select class="in" id="aimodel" disabled><option value="">Modeller yükleniyor…</option></select><button type="button" class="btn2" id="aimre">Listeyi yenile</button></div>
+    <form class="ai-f" id="aif"><input class="in" id="aiq" maxlength="500" autocomplete="off" aria-label="Soru (isteğe bağlı)" placeholder="İsteğe bağlı soru: ör. Borçluluğu riskli mi?"><button class="btn" id="aigo" disabled>Yorumla</button><button type="button" class="btn2" id="aistop" hidden>Durdur</button></form>
     <div class="sub ai-st" id="aist" role="status"></div>
     <div class="ai-o" id="aio"></div>
-    <p class="sub ai-n">Bilgilendirme amaçlıdır, <b>yatırım tavsiyesi değildir</b>. Yapay zekâ hata yapabilir; önemli rakamları diğer sekmelerden kontrol et. Anthropic'e yalnızca hissenin verileri ve sorun gönderilir; portföyün, notların ve alarmların gönderilmez. Her yorum kendi API hesabından ücretlendirilir. <button type="button" class="lnkb" id="aidel">API anahtarını sil</button></p></div>`;
-  const out = $("#aio"), status = $("#aist"), goBtn = $("#aigo"), stopBtn = $("#aistop");
+    <p class="sub ai-n">${info.privacy} Portföyün, notların ve alarmların gönderilmez.<br>Bilgilendirme amaçlıdır, <b>yatırım tavsiyesi değildir</b>. Yapay zekâ hata yapabilir; önemli rakamları diğer sekmelerden kontrol et.${prov.needs_key ? ` <button type="button" class="lnkb" id="aidel">${esc(prov.name)} anahtarını sil</button>` : ""}</p>`;
+  const out = $("#aio"), status = $("#aist"), goBtn = $("#aigo"), stopBtn = $("#aistop"), sel = $("#aimodel"), reload = $("#aimre");
+  const ready = () => { goBtn.disabled = !!aiRun || !sel.value; sel.disabled = !!aiRun || sel.options.length < 2; reload.disabled = !!aiRun; };
   const show = (r) => { out.innerHTML = aiHtml(r.text); status.textContent = r.note; $("#aiq").value = r.question; goBtn.textContent = "Yeniden yorumla"; };
   if (aiResults[s]) show(aiResults[s]);
-  else out.innerHTML = `<div class="empty">${esc(st.model)}; fiyat, bilanço, sektör, temettü, analist ve KAP verilerini birlikte değerlendirir.</div>`;
-  $("#aidel").onclick = async () => {
-    if (!(await askDialog("API anahtarını sil", "<p>Anahtar bu bilgisayarın parola kasasından silinsin mi? Yeniden yorum almak için tekrar girmen gerekir.</p>", [["sil", "Anahtarı sil"]]))) return;
+  else out.innerHTML = '<div class="empty">Fiyat, bilanço, sektör, temettü, analist ve KAP verileri birlikte değerlendirilir.</div>';
+
+  const loadModels = async () => {
+    sel.innerHTML = '<option value="">Modeller yükleniyor…</option>';
+    sel.disabled = goBtn.disabled = reload.disabled = true;
+    let models = [], err = "";
+    try { models = (await api("/api/ai/models?provider=" + prov.id)).models; } catch (e) { err = e.message; }
+    if (!here()) return;
+    if (!models.length) {
+      sel.innerHTML = '<option value="">Model yok</option>';
+      status.innerHTML = err ? "× " + esc(err)
+        : prov.id === "ollama" ? `Ollama açık ama yerel model yok. <a href="${info.url}" target="_blank" rel="noopener">${info.site}</a> üzerinden bir model indirip listeyi yenile.` : "Bu hesapta kullanılabilecek metin modeli bulunamadı.";
+      if (err && prov.id === "ollama") status.innerHTML += ` · <a href="${info.url}" target="_blank" rel="noopener">${info.site}</a>`;
+    } else {
+      // Claude dışında model kendiliğinden seçilmez: ücret ve kalite modele göre değişir, seçim kullanıcınındır
+      const saved = aiPref.get("model-" + prov.id), pick = models.some((m) => m.id === saved) ? saved : prov.id === "claude" ? models[0].id : "";
+      sel.innerHTML = '<option value="">Model seç…</option>' + models.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+      sel.value = pick;
+      if (!pick && !aiResults[s]) status.textContent = "Başlamak için bir model seç.";
+    }
+    ready();
+  };
+  sel.onchange = () => { if (sel.value) aiPref.set("model-" + prov.id, sel.value); if (!aiResults[s]) status.textContent = ""; ready(); };
+  reload.onclick = loadModels;
+  loadModels();
+
+  if ($("#aidel")) $("#aidel").onclick = async () => {
+    if (!(await askDialog("API anahtarını sil", `<p>${esc(prov.name)} anahtarı bu bilgisayarın parola kasasından silinsin mi? Yeniden yorum almak için tekrar girmen gerekir.</p>`, [["sil", "Anahtarı sil"]]))) return;
     stopAi();
-    try { const r = await api("/api/ai/key", { method: "DELETE" }); toast(r.configured ? "Kayıtlı anahtar silindi; ortam değişkenindeki anahtar kullanılmaya devam ediyor" : "API anahtarı silindi", 6000); tabAi(el, s); }
+    try { const r = await api("/api/ai/key?provider=" + prov.id, { method: "DELETE" }); toast(r.configured ? "Kayıtlı anahtar silindi; ortam değişkenindeki anahtar kullanılmaya devam ediyor" : `${prov.name} anahtarı silindi`, 6000); if (here()) tabAi(el, s); }
     catch (e) { toast(e.message); }
   };
   stopBtn.onclick = stopAi;
   $("#aif").onsubmit = async (e) => {
     e.preventDefault();
-    if (aiRun) return;
-    const question = $("#aiq").value.trim(), ctl = (aiRun = new AbortController());
+    if (aiRun || !sel.value) return;
+    const question = $("#aiq").value.trim(), model = sel.value, modelName = sel.selectedOptions[0].textContent, ctl = (aiRun = new AbortController());
     let text = "", finished = false;
     const alive = () => out.isConnected && aiRun === ctl;
-    goBtn.disabled = true; stopBtn.hidden = false; out.innerHTML = ""; status.textContent = "Başlıyor…";
+    ready(); stopBtn.hidden = false; out.innerHTML = ""; status.textContent = "Başlıyor…";
     const onEvent = (ev) => {
       if (ev.t === "status") status.textContent = ev.v;
       else if (ev.t === "text") { if (!text) status.textContent = "Yazıyor…"; text += ev.v; out.innerHTML = aiHtml(text); }
-      else if (ev.t === "error") { finished = true; if (ev.discard) { text = ""; out.innerHTML = ""; } status.textContent = "× " + ev.v + (text ? " · yukarıdaki yorum yarım kaldı" : ""); }
+      else if (ev.t === "error") { finished = true; if (ev.discard) { text = ""; out.innerHTML = ""; } status.textContent = "× " + ev.v + (text ? " · aşağıdaki yorum yarım kaldı" : ""); }
       else if (ev.t === "done") {
         finished = true;
-        const note = [new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + "'de oluşturuldu", `${fmt(ev.input + ev.output, 0)} token${ev.cost != null ? ` (yaklaşık ${fmt(ev.cost, 3)} $)` : ""}`,
+        const tokens = ev.input != null && ev.output != null ? `${fmt(ev.input + ev.output, 0)} token${ev.cost != null ? ` (yaklaşık ${fmt(ev.cost, 4)} $)` : ""}` : "";
+        const note = [`${ev.provider} · ${modelName}`, new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }), tokens,
           ev.truncated ? "! yorum uzunluk sınırında kesildi" : "", ev.missing.length ? "! alınamayan veri: " + ev.missing.map((k) => AI_PARTS[k] || k).join(", ") : ""].filter(Boolean).join(" · ");
         aiResults[s] = { text, note, question };
         show(aiResults[s]);
       }
     };
     try {
-      const r = await fetch("/api/ai/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: s, question }), signal: ctl.signal });
+      const r = await fetch("/api/ai/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: s, question, provider: prov.id, model }), signal: ctl.signal });
       if (!r.ok) { const { detail } = await r.json().catch(() => ({})); throw new Error(typeof detail === "string" ? detail : "İstek gönderilemedi"); }
       const reader = r.body.getReader(), dec = new TextDecoder();
       for (let buf = ""; ;) {
@@ -256,32 +331,129 @@ async function tabAi(el, s) {
       }
       if (alive() && !finished) status.textContent = "× Bağlantı yarıda kesildi" + (text ? " · yorum eksik" : "");
     } catch (err) {
-      if (out.isConnected) status.textContent = err.name === "AbortError" ? "Durduruldu" + (text ? " · yorum eksik. O ana kadar kullanılan token'lar ücretlendirilebilir." : "") : "× " + (err.message || "Bağlantı hatası");
+      const charged = prov.needs_key ? " O ana kadarki kullanım ücretlendirilebilir." : "";
+      if (out.isConnected) status.textContent = err.name === "AbortError" ? `Durduruldu${text ? ", yorum eksik" : ""}.${charged}` : "× " + (err.message || "Bağlantı hatası");
     } finally {
       if (aiRun === ctl) aiRun = null;
-      if (out.isConnected) { goBtn.disabled = false; stopBtn.hidden = true; }
+      if (out.isConnected) { stopBtn.hidden = true; ready(); }
     }
   };
 }
 const AI_PARTS = { ozet: "fiyat ve temel veriler", teknik: "teknik göstergeler", mali: "bilanço", sektor_kiyasi: "sektör kıyası", temettu: "temettü", analistler: "analist görüşleri", makro: "makro" };
 
-function aiSetup(el, s, st) {
-  el.innerHTML = `<div class="ai ai-k"><h3 class="h3">YAPAY ZEKÂ YORUMUNU AÇ</h3>
-    <p>Yorumları <b>${esc(st.model)}</b> hazırlar. Bunun için kendi Claude API anahtarın gerekir. API, Claude aboneliğinden ayrıdır ve kullandıkça ücretlendirilir.</p>
-    <ol><li><a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> adresinde hesap aç ve bakiye yükle.</li><li><b>API Keys</b> bölümünde anahtar oluştur. Harcama sınırı koyman iyi olur.</li><li>Anahtarı buraya yapıştır:</li></ol>
-    <form class="ai-f" id="aikf"><input class="in" id="aik" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Claude API anahtarı" required minlength="20"><button class="btn" id="aiks">Doğrula ve kaydet</button></form>
+function aiSetup(el, s, prov, info) {
+  $("#aibody").innerHTML = `<div class="ai-k"><h3 class="h3">${esc(prov.name)} ANAHTARI EKLE</h3>
+    <p>${info.setup}</p>
+    <ol><li><a href="${info.url}" target="_blank" rel="noopener">${info.site}</a> adresinde hesap aç; ücretli kullanacaksan ödeme ayarını yap.</li><li>Bir API anahtarı oluştur. Varsa harcama sınırı koyman iyi olur.</li><li>Anahtarı buraya yapıştır:</li></ol>
+    <form class="ai-f" id="aikf"><input class="in" id="aik" type="password" autocomplete="off" spellcheck="false" placeholder="${info.hint}" aria-label="${esc(prov.name)} API anahtarı" required minlength="20" maxlength="400"><button class="btn" id="aiks">Doğrula ve kaydet</button></form>
     <div class="sub ai-st" id="aist" role="status"></div>
-    <p class="sub ai-n">Anahtar bu bilgisayarın parola kasasında saklanır (Mac: Anahtar Zinciri, Windows: Kimlik Bilgisi Yöneticisi). Yedek dosyalarına yazılmaz. Anahtarını kimseyle paylaşma; arkadaşların kendi anahtarlarını girer. Doğrulama ücretsizdir.</p></div>`;
+    <p class="sub ai-n">${info.privacy} Portföyün, notların ve alarmların gönderilmez.<br>Anahtar bu bilgisayarın parola kasasında saklanır (Mac: Anahtar Zinciri, Windows: Kimlik Bilgisi Yöneticisi), yedeklere yazılmaz ve yalnızca ${esc(prov.company)} hizmetine gönderilir. Anahtarını kimseyle paylaşma. Doğrulama sırasında yorum üretilmez.</p></div>`;
   $("#aikf").onsubmit = async (e) => {
     e.preventDefault();
-    const inp = $("#aik"), btn = $("#aiks"), key = inp.value.trim();
+    const inp = $("#aik"), btn = $("#aiks"), status = $("#aist"), key = inp.value.trim();
     inp.value = "";
     btn.disabled = true;
-    $("#aist").textContent = "Anahtar doğrulanıyor…";
+    status.textContent = "Anahtar doğrulanıyor…";
     try {
-      await api("/api/ai/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
-      toast("API anahtarı kaydedildi");
-      if (el.isConnected && current.stockTab === "ai") tabAi(el, s);
-    } catch (err) { if (btn.isConnected) { $("#aist").textContent = "× " + err.message; btn.disabled = false; inp.focus(); } }
+      await api("/api/ai/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: prov.id, key }) });
+      toast(`${prov.name} anahtarı kaydedildi`);
+      if (btn.isConnected) tabAi(el, s);
+    } catch (err) { if (btn.isConnected) { status.textContent = "× " + err.message; btn.disabled = false; inp.focus(); } }
   };
+}
+
+// ============================================================ AÇILIŞ ONAYI
+const NOTICE_HTML = `<h1 id="gatet">Kullanmadan önce</h1>
+  <p><b>EB Terminal</b> yalnızca <b>bilgilendirme</b>, grafik inceleme ve piyasa takibi amacıyla hazırlanmış kişisel ve <b>açık kaynaklı</b> (MIT lisanslı) bir projedir. Piyasa verileri, logolar ve markalar bu lisansın kapsamında değildir; hakları sahiplerine aittir.</p>
+  <ul>
+    <li><b>Yatırım tavsiyesi ve yönlendirme yoktur.</b> Hiçbir içerik alım, satım ya da elde tutma önerisi değildir.</li>
+    <li><b>Göstergeler yorum içerebilir.</b> Teknik göstergeler, sektör kıyasları, temettü tahminleri ve yapay zekâ yorumları otomatik üretilir. Analist görüşleri ve hedef fiyatlar üçüncü taraflara aittir. Hiçbiri kişisel durumuna göre hazırlanmaz ve hepsi hatalı olabilir.</li>
+    <li><b>Veriler gecikmeli, eksik ya da yanlış olabilir.</b> Fiyatlar yaklaşık 15 dakika gecikmelidir; kaynaklar kesintiye uğrayabilir. Karar vermeden önce resmî kaynaklardan kontrol et.</li>
+    <li><b>Alarmlara güvenerek işlem yapma.</b> Bildirimler gecikebilir ya da hiç gelmeyebilir. Uygulama üzerinden alım satım yapılmaz.</li>
+    <li><b>Kararların ve sonuçları sana aittir.</b> Uygulamayı kendi sorumluluğunda kullanırsın.</li>
+  </ul>
+  <label class="gate-c"><input type="checkbox" id="gateok"><span>Okudum, anladım ve bu koşullarla kullanmayı kabul ediyorum.</span></label>
+  <div class="sub gate-m" id="gatem" role="status"></div>
+  <div class="dlg-f"><button type="button" class="btn2" id="gateno">Kabul etmiyorum</button><button type="button" class="btn" id="gatego" disabled>Kabul et ve devam et</button></div>`;
+
+// Onay verilip kullanıcının verisi okunana kadar beklenir. Veri okunamadan ekran açılmaz: yoksa boş liste
+// bir sonraki kayıtta gerçek verinin üzerine yazılabilirdi.
+async function passGate() {
+  const box = $("#gatec");
+  const retry = (msg) => new Promise((resolve) => {
+    box.innerHTML = `<h1 id="gatet">Uygulama açılamadı</h1><p>${esc(msg)}</p><p class="sub">Verilerin değiştirilmedi.</p><div class="dlg-f"><button type="button" class="btn" id="gatere">Yeniden dene</button></div>`;
+    $("#gatere").onclick = () => { box.innerHTML = '<h1 id="gatet">EB Terminal</h1><p class="sub">Açılıyor…</p>'; resolve(); };
+    $("#gatere").focus();
+  });
+  for (;;) {
+    try {
+      if (!(await api("/api/notice")).accepted) await askNotice(box);
+      state = await api("/api/state");
+      break;
+    } catch (e) { await retry(e.message); }
+  }
+  document.body.classList.remove("locked");
+  $("#gate").remove();
+}
+
+function askNotice(box) {
+  return new Promise((resolve) => {
+    box.innerHTML = NOTICE_HTML;
+    const ok = $("#gateok"), goBtn = $("#gatego"), msg = $("#gatem");
+    ok.onchange = () => { goBtn.disabled = !ok.checked; msg.textContent = ""; };
+    goBtn.onclick = async () => {
+      if (!ok.checked) return;
+      goBtn.disabled = true;
+      try { await api("/api/notice/accept", { method: "POST" }); resolve(); }
+      catch (e) { msg.textContent = "Onay kaydedilemedi: " + e.message; goBtn.disabled = false; }
+    };
+    $("#gateno").onclick = () => {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.quit) return window.pywebview.api.quit();
+      msg.textContent = "Kabul etmeden kullanamazsın. Bu sayfayı kapatabilirsin.";
+    };
+    ok.focus();
+  });
+}
+
+// ============================================================ PERFORMANS: ÇİZGİ SEÇİMİ
+// Seçilen çizgiler bu bilgisayarda hatırlanır. Başlangıçta yalnızca Portföy ve BIST 100 açıktır.
+const PERF_KEY = "eb-performans-cizgileri", PERF_DEFAULT = ["portfolio", "xu100"];
+function perfSelection(available) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(PERF_KEY)); } catch {}
+  const on = (Array.isArray(saved) ? saved : PERF_DEFAULT).filter((k) => available.includes(k));
+  return on.length ? on : available.slice(0, 1);
+}
+// Tıklanan çizgiyi açar/kapatır; en az bir çizgi açık kalır. Sıra her zaman grafikteki sıradır.
+function togglePerf(available, on, key) {
+  const next = available.filter((k) => (k === key ? !on.includes(k) : on.includes(k)));
+  return next.length ? next : on;
+}
+// Tam iki çizgi seçiliyse dönem sonu farkı (yüzde puan)
+function perfPairText(on, names, lastOf) {
+  if (on.length !== 2) return "";
+  const [a, b] = on.map((k) => ({ name: names[k], v: lastOf(k) }));
+  if (a.v == null || b.v == null) return "";
+  const d = a.v - b.v;
+  if (Math.abs(d) < 0.05) return `${a.name} ve ${b.name}: dönem getirisi aynı`;
+  return `${a.name}, ${b.name} karşısında ${fmt(Math.abs(d), 1)} puan ${d > 0 ? "önde" : "geride"}`;
+}
+// items: [{key, label, tok, style, series, last}] · Grafiği yeniden yüklemeden çizgileri gizler/gösterir
+function mountPerfToggles(box, items, refit) {
+  const keys = items.map((x) => x.key), names = Object.fromEntries(items.map((x) => [x.key, x.label]));
+  let on = perfSelection(keys);
+  const apply = (save, focusKey) => {
+    items.forEach((x) => x.series.applyOptions({ visible: on.includes(x.key) }));
+    refit();
+    if (save) try { localStorage.setItem(PERF_KEY, JSON.stringify(on)); } catch {}
+    const all = on.length === keys.length, pair = perfPairText(on, names, (k) => items.find((x) => x.key === k).last);
+    box.innerHTML = `<span class="sub">Göster</span><div class="chips" role="group" aria-label="Grafikte gösterilecek çizgiler">${items.map((x) => {
+      const sel = on.includes(x.key);
+      return `<button type="button" class="chip pline${sel ? " on" : ""}" aria-pressed="${sel}" data-k="${x.key}" title="${sel ? (on.length === 1 ? "En az bir çizgi açık kalır" : "Gizle") : "Göster"}"><span class="sw" aria-hidden="true" style="border-top:${x.key === "portfolio" ? 3 : 2}px ${["solid", "dotted", "dashed"][x.style]} var(--${x.tok})"></span>${esc(x.label)}</button>`;
+    }).join("")}</div><button type="button" class="lnkb" data-all>${all ? "Yalnızca Portföy ve BIST 100" : "Tümünü göster"}</button><span class="fl"></span><span class="pfpair" role="status">${esc(pair) || '<span class="sub">İkili kıyas için iki çizgi seç</span>'}</span>`;
+    box.querySelector("[data-all]").onclick = () => { on = all ? keys.filter((k) => PERF_DEFAULT.includes(k)) : keys.slice(); if (!on.length) on = keys.slice(0, 1); apply(true, "*"); };
+    box.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { on = togglePerf(keys, on, b.dataset.k); apply(true, b.dataset.k); }));
+    if (focusKey) box.querySelector(focusKey === "*" ? "[data-all]" : `[data-k="${focusKey}"]`).focus(); // klavyeyle art arda seçim yapılabilsin
+  };
+  apply(false);
 }
