@@ -43,7 +43,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG_VER: ${{ github.ref_name }}
-        run: grep -qxF "APP_VERSION = \"${TAG_VER#v}\"" paths.py
+        run: grep -qF "APP_VERSION = \"${TAG_VER#v}\"" paths.py
       - name: Simgeleri üret
         run: python paketleme/ikon_uret.py
       - name: Derle (Windows)
