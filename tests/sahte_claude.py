@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
             send("message_delta", delta={"stop_reason": "refusal" if srv.mode == "refusal" else "end_turn", "stop_sequence": None},
                  usage={"output_tokens": 1000})
             send("message_stop")
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:  # Mac/Linux: BrokenPipe/Reset, Windows: ConnectionAborted
             srv.disconnected.set()
 
 
