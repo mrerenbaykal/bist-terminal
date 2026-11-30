@@ -6,7 +6,7 @@ Fiyatlar yaklaşık 15 dakika gecikmelidir. Kişisel kullanım içindir, yatır�
 
 ## İndir
 
-[**Releases**](https://github.com/mrerenbaykal/bist-terminal/releases/latest) sayfasından:
+[**Releases**](https://github.com/mrerenbaykal/eb-terminal/releases/latest) sayfasından:
 
 - **Mac** (Apple Silicon, M1 ve sonrası): `EB-Terminal-mac.zip`. Açın, uygulamayı Uygulamalar klasörüne sürükleyin. İlk açılışta uygulamaya sağ tıklayıp **Aç** deyin (uygulama Apple'a imzalatılmadığı için bir kez gerekir).
 - **Windows** 10/11: `EB Terminal.exe`. SmartScreen uyarısında **Ek bilgi → Yine de çalıştır**.
