@@ -1,4 +1,4 @@
-"""BIST Terminal veri katmanı: önbellek, kaynak zinciri ve ortak veri çekiciler.
+"""EB Terminal veri katmanı: önbellek, kaynak zinciri ve ortak veri çekiciler.
 
 Kaynak önceliği (her biri çalışmazsa sıradaki denenir):
   Fiyat / grafik : TradingView (borsapy) -> Yahoo Finance        (~15 dk gecikmeli)

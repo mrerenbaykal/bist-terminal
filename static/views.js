@@ -1,4 +1,4 @@
-// BIST Terminal - ek sayfalar: piyasa, tarama, alarmlar, fonlar, takvim, hisse sekmeleri
+// EB Terminal - ek sayfalar: piyasa, tarama, alarmlar, fonlar, takvim, hisse sekmeleri
 // Ortak yardımcılar (api, fmt, pct, cls, esc, big, go, run, toast, state...) index.html'de tanımlıdır.
 
 // ============================================================ ortak bileşenler
@@ -607,14 +607,14 @@ async function pollAlertEvents(first) {
   const d = await api("/api/alerts").catch(() => null);
   if (!d) return;
   let seen = 0;
-  try { seen = +localStorage.getItem("bist-alert-seen") || 0; } catch {}
+  try { seen = +localStorage.getItem("eb-alert-seen") || 0; } catch {}
   const fresh = d.events.filter((e) => e.time > seen).reverse();
   if (fresh.length) {
-    try { localStorage.setItem("bist-alert-seen", String(Math.max(...d.events.map((e) => e.time)))); } catch {}
+    try { localStorage.setItem("eb-alert-seen", String(Math.max(...d.events.map((e) => e.time)))); } catch {}
     if (!first || Date.now() / 1000 - fresh[fresh.length - 1].time < 600) {
       fresh.forEach((e) => {
         toast((e.kind === "kap" ? "📄 " : "🔔 ") + e.text, 10000);
-        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(e.kind === "kap" ? "Yeni KAP bildirimi" : "BIST Terminal alarmı", { body: e.text });
+        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(e.kind === "kap" ? "Yeni KAP bildirimi" : "EB Terminal alarmı", { body: e.text });
       });
     }
     if (current.view === "alarmlar") { renderAlerts(); renderKap(); }

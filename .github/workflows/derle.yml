@@ -15,11 +15,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            cikti: dist/BIST Terminal.exe
-            ad: BIST-Terminal-Windows
+            cikti: dist/EB Terminal.exe
+            ad: EB-Terminal-Windows
           - os: macos-latest
-            cikti: dist/BIST-Terminal-mac.zip
-            ad: BIST-Terminal-Mac
+            cikti: dist/EB-Terminal-mac.zip
+            ad: EB-Terminal-Mac
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         run: python paketleme/ikon_uret.py
       - name: Derle (Windows)
         if: runner.os == 'Windows'
-        run: python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
+        run: python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/eb_terminal.spec
       - name: Derle (macOS)
         if: runner.os == 'macOS'
         env:
@@ -51,8 +51,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/bist_terminal.spec
-          APP="dist/BIST Terminal.app"
+          python -m PyInstaller --noconfirm --distpath dist --workpath build paketleme/eb_terminal.spec
+          APP="dist/EB Terminal.app"
           xattr -cr "$APP"
           if [ -n "$MAC_CERT_P12" ]; then
             KC=$RUNNER_TEMP/imza.keychain-db
@@ -72,7 +72,7 @@ jobs:
           else
             codesign --force --deep --sign - "$APP"
           fi
-          ditto -c -k --norsrc --keepParent "$APP" dist/BIST-Terminal-mac.zip
+          ditto -c -k --norsrc --keepParent "$APP" dist/EB-Terminal-mac.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.ad }}

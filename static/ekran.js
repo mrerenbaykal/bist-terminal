@@ -1,4 +1,4 @@
-// BIST Terminal - bayraklar, önem etiketi, şirket logoları, fiyat parlaması, ana ekran panelleri, AI yorumu
+// EB Terminal - bayraklar, önem etiketi, şirket logoları, fiyat parlaması, ana ekran panelleri, AI yorumu
 
 // ============================================================ BAYRAKLAR
 // Windows emoji bayraklarını göstermediği için (yalnızca "TR" yazar) bayraklar SVG olarak çizilir.

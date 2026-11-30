@@ -26,18 +26,18 @@ aşağıdaki bilgiler girildiği anda imza ve noter onayı kendiliğinden yapıl
 
 ### 3. Noter onayı için uygulamaya özel parola
 1. https://account.apple.com → **Giriş ve Güvenlik → Uygulamaya özel parolalar** → yeni parola oluştur
-   (ad: `bist-terminal`). Çıkan `abcd-efgh-ijkl-mnop` parolası **APPLE_APP_PASSWORD** olur.
+   (ad: `eb-terminal`). Çıkan `abcd-efgh-ijkl-mnop` parolası **APPLE_APP_PASSWORD** olur.
 2. Mac'e kaydet (bir kez):
    ```bash
-   xcrun notarytool store-credentials bist-noter --apple-id "APPLE_ID_EPOSTAN" --team-id "AB12CD34EF" --password "abcd-efgh-ijkl-mnop"
+   xcrun notarytool store-credentials eb-noter --apple-id "APPLE_ID_EPOSTAN" --team-id "AB12CD34EF" --password "abcd-efgh-ijkl-mnop"
    ```
 
 ### 4. Kendi Mac'inde imzalı derle
 ```bash
-APPLE_SIGN_ID="Developer ID Application: Ad Soyad (AB12CD34EF)" APPLE_NOTARY_PROFILE=bist-noter ./paketleme/derle_mac.sh
+APPLE_SIGN_ID="Developer ID Application: Ad Soyad (AB12CD34EF)" APPLE_NOTARY_PROFILE=eb-noter ./paketleme/derle_mac.sh
 ```
-Noter onayı 2–10 dakika sürer. Çıkan `dist/BIST-Terminal-mac.zip` her Mac'te uyarısız açılır.
-Doğrulamak için: `spctl -a -vv "dist/BIST Terminal.app"` → `accepted  source=Notarized Developer ID`.
+Noter onayı 2–10 dakika sürer. Çıkan `dist/EB-Terminal-mac.zip` her Mac'te uyarısız açılır.
+Doğrulamak için: `spctl -a -vv "dist/EB Terminal.app"` → `accepted  source=Notarized Developer ID`.
 
 ### 5. GitHub'ın otomatik derlemesine ekle (isteğe bağlı)
 1. **Anahtarlık Erişimi** uygulamasında "Developer ID Application" sertifikasına sağ tık → **Dışa Aktar** →

@@ -1,4 +1,4 @@
-// BIST Terminal - gelişmiş grafik: mum grafik, indikatörler ve çizim araçları
+// EB Terminal - gelişmiş grafik: mum grafik, indikatörler ve çizim araçları
 // TradingView Lightweight Charts (Apache 2.0) üzerine kuruludur.
 (function () {
   const LWC = window.LightweightCharts;
@@ -40,9 +40,9 @@
 
   function loadPrefs() {
     const def = { sma20: true, sma50: true, sma200: false, ema20: false, bb: false, vol: true, rsi: false, macd: false, type: "candle", period: "6mo" };
-    try { return Object.assign(def, JSON.parse(localStorage.getItem("bist-chart-prefs") || "{}")); } catch { return def; }
+    try { return Object.assign(def, JSON.parse(localStorage.getItem("eb-chart-prefs") || "{}")); } catch { return def; }
   }
-  function savePrefs(p) { try { localStorage.setItem("bist-chart-prefs", JSON.stringify(p)); } catch {} }
+  function savePrefs(p) { try { localStorage.setItem("eb-chart-prefs", JSON.stringify(p)); } catch {} }
 
   // ------------------------------------------------------------ hesaplamalar
   function sma(vals, n) {

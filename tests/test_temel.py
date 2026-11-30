@@ -1,4 +1,4 @@
-"""BIST Terminal birim testleri; internet gerektirmez.
+"""EB Terminal birim testleri; internet gerektirmez.
 
   .venv/bin/python -m unittest discover -s tests
 
@@ -21,13 +21,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 _TMP = tempfile.TemporaryDirectory()
-os.environ["BIST_DATA_DIR"] = _TMP.name
+os.environ["EB_DATA_DIR"] = _TMP.name
 
 import core  # noqa: E402
 import ekler  # noqa: E402
 import keyring  # noqa: E402
 import logolar  # noqa: E402
 import mali  # noqa: E402
+import paths  # noqa: E402
 import server  # noqa: E402
 import temettu  # noqa: E402
 import yapay_zeka  # noqa: E402
@@ -258,6 +259,13 @@ class BackupTests(unittest.TestCase):
                 self.assertIsInstance(r.json()["detail"], str)
         self.assertEqual(self.disk(), (self.STATE, self.ALERTS))
 
+    def test_backup_from_old_app_name_is_accepted(self) -> None:
+        backup = {**self.c.get("/api/backup").json(), "format": "bist-terminal-yedek"}
+        self.assertEqual(backup["state"]["portfolio"], self.STATE["portfolio"])
+        server.write_json(server.ALERT_FILE, {"alerts": [], "events": []})
+        self.assertEqual(self.c.post("/api/backup/restore", json=backup).status_code, 200)
+        self.assertEqual(self.disk()[1], self.ALERTS)
+
     def test_old_format_keeps_alerts(self) -> None:
         self.assertEqual(self.c.post("/api/backup/restore", json={**self.STATE, "notes": {}}).status_code, 200)
         state, alerts = self.disk()
@@ -421,6 +429,40 @@ class AiTests(unittest.TestCase):
             self.assertEqual(set(ctx["eksik"]), {"ozet", "teknik", "mali", "sektor_kiyasi", "temettu", "analistler"})
         finally:
             self.patches[1].start()
+
+
+class MigrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.old, self.new = self.root / "BIST Terminal", self.root / "EB Terminal"
+
+    def make_old(self) -> None:
+        (self.old / "yedekler").mkdir(parents=True)
+        (self.old / "onbellek").mkdir()
+        for name in ("veriler.json", "alarmlar.json", "yedekler/onceki-1.json", "gunluk.txt", "onbellek/x.json"):
+            (self.old / name).write_text(name, "utf-8")
+
+    def test_copies_once_and_keeps_old(self) -> None:
+        self.make_old()
+        self.assertEqual(paths.migrate_data(self.new, self.old), self.new)
+        copied = {p.relative_to(self.new).as_posix() for p in self.new.rglob("*") if p.is_file()}
+        self.assertEqual(copied, {"veriler.json", "alarmlar.json", "yedekler/onceki-1.json"})
+        self.assertTrue((self.old / "veriler.json").exists())
+        (self.new / "veriler.json").write_text("yeni", "utf-8")
+        paths.migrate_data(self.new, self.old)  # sonraki açılış yeni veriyi ezmez
+        self.assertEqual((self.new / "veriler.json").read_text("utf-8"), "yeni")
+
+    def test_failure_uses_old_data_and_retries(self) -> None:
+        self.make_old()
+        with mock.patch.object(paths.shutil, "copytree", side_effect=OSError("disk dolu")):
+            self.assertEqual(paths.migrate_data(self.new, self.old), self.old)
+        self.assertEqual([p.name for p in self.root.iterdir()], ["BIST Terminal"])  # yarım klasör kalmaz
+        self.assertEqual(paths.migrate_data(self.new, self.old), self.new)
+
+    def test_first_install(self) -> None:
+        self.assertEqual(paths.migrate_data(self.new, self.old), self.new)
 
 
 class SecurityTests(unittest.TestCase):

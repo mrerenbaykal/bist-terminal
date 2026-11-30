@@ -1,4 +1,4 @@
-"""BIST Terminal ek özellik uçları:
+"""EB Terminal ek özellik uçları:
 - Dolar ($) bazlı mali tablolar ve çeyreklik finansal marj/oran hesapları
 - Sektör rakipleriyle çarpan kıyaslaması ve medyan iskonto/prim analizi
 - BIST genel temettü ve bedelli/bedelsiz sermaye artırımı takvimi

@@ -1,4 +1,4 @@
-// BIST Terminal - ek özellik modülü:
+// EB Terminal - ek özellik modülü:
 // 1) Sekmeli çoklu izleme listesi
 // 2) Dolar ($) bazlı mali tablolar + çeyreklik marj ve finansal oran grafikleri
 // 3) Sektör rakipleriyle çarpan kıyaslaması (Peers)
@@ -451,7 +451,7 @@ function mountPortfolioExtras(computedRows) {
   };
 
   document.getElementById("pfjsonout").onclick = async () => {
-    try { downloadBlob(`bist-terminal-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api("/api/backup"), null, 2), "application/json;charset=utf-8"); }
+    try { downloadBlob(`eb-terminal-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api("/api/backup"), null, 2), "application/json;charset=utf-8"); }
     catch (err) { toast("Yedek alınamadı: " + err.message); }
   };
   const jsonInput = document.getElementById("pfjsonfile");
@@ -522,14 +522,14 @@ const DEFAULT_QUAD = ["XU100", "THYAO", "XBANK", "ASELS"];
 function loadQuadSyms() {
   if (current.quadSyms && current.quadSyms.length) return current.quadSyms;
   try {
-    const saved = JSON.parse(localStorage.getItem("bist-coklu-semboller") || "null");
+    const saved = JSON.parse(localStorage.getItem("eb-coklu-semboller") || "null");
     if (Array.isArray(saved) && saved.length === 4) return (current.quadSyms = saved);
   } catch {}
   return (current.quadSyms = DEFAULT_QUAD.slice());
 }
 function saveQuadSyms(arr) {
   current.quadSyms = arr;
-  try { localStorage.setItem("bist-coklu-semboller", JSON.stringify(arr)); } catch {}
+  try { localStorage.setItem("eb-coklu-semboller", JSON.stringify(arr)); } catch {}
 }
 function quadKind(sym) {
   return /^X[A-Z0-9]{4}$/.test(sym) ? "index" : "stock";

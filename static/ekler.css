@@ -1,4 +1,4 @@
-/* BIST Terminal · ek özellikler stilleri (yalnızca tokens.css değişkenleri kullanılır) */
+/* EB Terminal · ek özellikler stilleri (yalnızca tokens.css değişkenleri kullanılır) */
 
 /* ---------- Sekmeli çoklu izleme listesi ---------- */
 .wltabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel2); }

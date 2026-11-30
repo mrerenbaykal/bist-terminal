@@ -1,4 +1,4 @@
-# BIST Terminal
+# EB Terminal
 
 Borsa İstanbul için kişisel masaüstü terminali: izleme listesi, ısı haritası, hisse grafikleri (indikatör ve çizim araçlarıyla), temel ve teknik tarama, portföy, alarmlar, kur ve emtia, TEFAS fonları, makro veriler ve ekonomik takvim. Koyu ve açık tema.
 
@@ -8,8 +8,8 @@ Fiyatlar yaklaşık 15 dakika gecikmelidir. Kişisel kullanım içindir, yatır�
 
 [**Releases**](https://github.com/mrerenbaykal/bist-terminal/releases/latest) sayfasından:
 
-- **Mac** (Apple Silicon, M1 ve sonrası): `BIST-Terminal-mac.zip`. Açın, uygulamayı Uygulamalar klasörüne sürükleyin. İlk açılışta uygulamaya sağ tıklayıp **Aç** deyin (uygulama Apple'a imzalatılmadığı için bir kez gerekir).
-- **Windows** 10/11: `BIST Terminal.exe`. SmartScreen uyarısında **Ek bilgi → Yine de çalıştır**.
+- **Mac** (Apple Silicon, M1 ve sonrası): `EB-Terminal-mac.zip`. Açın, uygulamayı Uygulamalar klasörüne sürükleyin. İlk açılışta uygulamaya sağ tıklayıp **Aç** deyin (uygulama Apple'a imzalatılmadığı için bir kez gerekir).
+- **Windows** 10/11: `EB Terminal.exe`. SmartScreen uyarısında **Ek bilgi → Yine de çalıştır**.
 
 Yeni sürüm çıktığında uygulama üstte bir şeritle haber verir.
 

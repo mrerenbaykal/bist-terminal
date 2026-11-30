@@ -26,7 +26,7 @@ MODEL = "claude-opus-5-5"
 MODEL_NAME = "Claude Opus 5.5"
 PRICE = (4.0, 20.0)  # $ / 1 milyon token (girdi, çıktı); yalnızca yaklaşık maliyet göstermek için
 MAX_TOKENS = 16000  # kısa bir yorum için bol; kullanıcının faturasına üst sınır koyar (düşünme dahil)
-SERVICE, ACCOUNT = "BIST Terminal", "anthropic-api-key"
+SERVICE, ACCOUNT = "EB Terminal", "anthropic-api-key"
 
 SYSTEM = """Sen Borsa İstanbul şirketlerinin verilerini sade Türkçeyle açıklayan bir analiz yardımcısısın. Okuyucu bireysel bir yatırımcı; verileri anlamak istiyor, kararı kendisi verecek.
 

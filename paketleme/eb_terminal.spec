@@ -1,7 +1,7 @@
-# PyInstaller tarifi: BIST Terminal masaüstü uygulaması
-#   macOS  : dist/BIST Terminal.app
-#   Windows: dist/BIST Terminal.exe (tek dosya)
-# Kullanım (proje klasöründen): pyinstaller --noconfirm paketleme/bist_terminal.spec
+# PyInstaller tarifi: EB Terminal masaüstü uygulaması
+#   macOS  : dist/EB Terminal.app
+#   Windows: dist/EB Terminal.exe (tek dosya)
+# Kullanım (proje klasöründen): pyinstaller --noconfirm paketleme/eb_terminal.spec
 import os
 import sys
 
@@ -44,7 +44,7 @@ if sys.platform == "darwin":
         coll,
         name=f"{APP_NAME}.app",
         icon=icon,
-        bundle_identifier="com.bistterminal.app",
+        bundle_identifier="com.ebterminal.app",
         version=APP_VERSION,
         info_plist={
             "CFBundleDisplayName": APP_NAME,

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title BIST Terminal
+title EB Terminal
 cd /d "%~dp0"
 
 where py >nul 2>nul && (set PY=py -3) || (set PY=python)
@@ -19,7 +19,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install -q -r requirements.txt || (echo Paketler kurulamadi. & pause & exit /b 1)
 
-echo BIST Terminal aciliyor: http://127.0.0.1:8765
+echo EB Terminal aciliyor: http://127.0.0.1:8765
 echo Kapatmak icin bu pencereyi kapatin.
 ".venv\Scripts\python.exe" server.py
 pause

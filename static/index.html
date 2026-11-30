@@ -3,9 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BIST Terminal</title>
+<title>EB Terminal</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231E3A8A'/%3E%3Cpath d='M7 5.5V18.5M12 4V15.5M17 8V19' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75' fill='%23FFFFFF'/%3E%3C/svg%3E">
 <script>
+// Uygulamanın eski adıyla kaydedilmiş ayarları (grafik tercihleri, son komutlar...) yeni ada aktar
+(function () {
+  try {
+    Object.keys(localStorage).forEach(function (k) {
+      if (k.indexOf("bist-") !== 0) return;
+      var yeni = "eb-" + k.slice(5);
+      if (localStorage.getItem(yeni) === null) localStorage.setItem(yeni, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    });
+  } catch (e) {}
+})();
 // Açılışta yanlış tema bir an görünmesin: CSS'ten önce
 (function () {
   var t = "koyu";
@@ -42,7 +53,7 @@ function renkA(ad, a) {
 <body>
 <header class="top">
   <div class="tb1">
-  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1E3A8A"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#FFFFFF"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#FFFFFF"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#FFFFFF"/></svg><span><span class="b">BIST</span><span class="d3">▸</span>TERMİNAL</span></a>
+  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1E3A8A"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#FFFFFF"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#FFFFFF"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#FFFFFF"/></svg><span><span class="b">EB</span><span class="d3">▸</span>TERMİNAL</span></a>
   <div class="cmd" role="search">
     <span class="pr" aria-hidden="true">›</span>
     <label for="cmd" class="sr">Hisse veya komut yaz</label>
@@ -105,13 +116,13 @@ const big = (v) => {
 const sgn = (v, d = 2) => (v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + fmt(v, d));
 const pillCls = (v) => (v > 0 ? "pill pu" : v < 0 ? "pill pd" : "pill");
 // Şirket adları (/api/search) tarayıcıda önbelleklenir; kısa ad: hukuki ekler atılır, Türkçe başlık biçimi
-const nameCache = (() => { try { return JSON.parse(localStorage.getItem("bist-adlar") || "{}"); } catch { return {}; } })();
+const nameCache = (() => { try { return JSON.parse(localStorage.getItem("eb-adlar") || "{}"); } catch { return {}; } })();
 async function loadNames(syms) {
   const miss = [...new Set(syms)].filter((s) => !(s in nameCache)).slice(0, 30);
   if (!miss.length) return;
   // Tek istekte tüm adlar (eskiden her sembol için ayrı /api/search isteği gidiyordu)
   try { Object.assign(nameCache, await api("/api/names?symbols=" + encodeURIComponent(miss.join(",")))); } catch { return; }
-  try { localStorage.setItem("bist-adlar", JSON.stringify(nameCache)); } catch {}
+  try { localStorage.setItem("eb-adlar", JSON.stringify(nameCache)); } catch {}
 }
 const AD_BUYUK = new Set(["BBVA", "GYO", "BİM", "TAV", "HSBC", "ING", "QNB", "TSKB", "TEB", "ICBC", "GSD", "YKB", "AG", "AŞ"]);
 function shortName(n, keepSuffix) {
@@ -1058,7 +1069,7 @@ const ARG_HINT = {
   "SAT ADET": "ADET: boş bırakırsan pozisyonun tamamı düşer", "FONSAT ADET": "ADET: boş bırakırsan fonun tamamı düşer", "FONAL ADET": "ADET: pay sayısı, örneğin 1000", "FONAL FİYAT": "FİYAT: fonun birim fiyatı, örneğin 1,23",
 };
 const EXTRA_SYMS = [["XU100", "BIST 100 endeksi"], ["XU030", "BIST 30 endeksi"], ["USD", "Dolar/TL"], ["EUR", "Euro/TL"], ["ALTIN", "Gram altın"], ["GUMUS", "Gram gümüş"], ["BRENT", "Brent petrol"], ["ONS", "Ons altın"]];
-const RECENT_KEY = "bist-son-komutlar";
+const RECENT_KEY = "eb-son-komutlar";
 const recentList = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { return []; } };
 function addRecent(t) {
   t = t.trim().replace(/\s+/g, " ").toLocaleUpperCase("tr-TR");
@@ -1252,7 +1263,7 @@ async function checkUpdate() {
   try { u = await api("/api/update"); } catch { return; }
   $("#surum").textContent = "Sürüm " + u.current;
   let skip = "";
-  try { skip = localStorage.getItem("bist-guncelleme-gec") || ""; } catch {}
+  try { skip = localStorage.getItem("eb-guncelleme-gec") || ""; } catch {}
   if (!u.available || skip === u.latest) return;
   const bar = $("#guncel");
   bar.innerHTML = `<span class="gi" aria-hidden="true">↑</span>
@@ -1263,7 +1274,7 @@ async function checkUpdate() {
     <a class="lnk" href="${esc(u.page)}" target="_blank" rel="noopener">Neler yeni?</a>
     <button type="button" class="btn2" id="gsonra">Sonra</button>`;
   bar.hidden = false;
-  $("#gsonra").onclick = () => { bar.hidden = true; try { localStorage.setItem("bist-guncelleme-gec", u.latest); } catch {} };
+  $("#gsonra").onclick = () => { bar.hidden = true; try { localStorage.setItem("eb-guncelleme-gec", u.latest); } catch {} };
 }
 
 // ---------------------------------------------------------------- başlangıç

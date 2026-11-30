@@ -1,4 +1,4 @@
-// BIST Terminal - içe aktarma yardımcıları (ekrandan bağımsız; tests/test_veri.js ile sınanır)
+// EB Terminal - içe aktarma yardımcıları (ekrandan bağımsız; tests/test_veri.js ile sınanır)
 
 // Türkçe/İngilizce sayı okur. Tamamı sayı değilse ya da anlamı belirsizse null döner; asla tahmin etmez.
 //   "1.285,50" -> 1285.5   "285,50" -> 285.5   "285.50" -> 285.5   "1,285.50" -> 1285.5

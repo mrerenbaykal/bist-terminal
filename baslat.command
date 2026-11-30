@@ -1,5 +1,5 @@
 #!/bin/bash
-# BIST Terminal - macOS başlatıcı
+# EB Terminal - macOS başlatıcı
 cd "$(dirname "$0")"
 
 PY=""
@@ -24,6 +24,6 @@ if [ ! -x ".venv/bin/python" ]; then
 fi
 .venv/bin/python -m pip install -q -r requirements.txt || { echo "Paketler kurulamadı."; exit 1; }
 
-echo "BIST Terminal açılıyor: http://127.0.0.1:8765"
+echo "EB Terminal açılıyor: http://127.0.0.1:8765"
 echo "Kapatmak için bu pencerede Ctrl+C'ye basın veya pencereyi kapatın."
 .venv/bin/python server.py

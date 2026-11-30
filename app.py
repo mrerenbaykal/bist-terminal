@@ -1,4 +1,4 @@
-"""BIST Terminal masaüstü uygulaması.
+"""EB Terminal masaüstü uygulaması.
 
 Sunucuyu arka planda başlatır ve arayüzü tarayıcı yerine kendi penceresinde açar
 (macOS'ta WebKit, Windows'ta Edge WebView2). Pencere kapanınca uygulama da kapanır.
@@ -33,10 +33,10 @@ PORT_FILE = paths.DATA_DIR / "sunucu.port"
 
 
 def running_instance(port: int) -> bool:
-    """Bu portta zaten açık bir BIST Terminal var mı?"""
+    """Bu portta zaten açık bir EB Terminal var mı?"""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1) as r:
-            return b"bist-terminal" in r.read()
+            return b"eb-terminal" in r.read()
     except Exception:
         return False
 
@@ -87,7 +87,7 @@ def main() -> None:
     url, srv = start_server()
     api = Api()
     api.window = webview.create_window(
-        "BIST Terminal", url, js_api=api,
+        "EB Terminal", url, js_api=api,
         width=1440, height=900, min_size=(1024, 680),
         background_color="#0A1122", text_select=True, zoomable=True,
     )

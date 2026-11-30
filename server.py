@@ -1,4 +1,4 @@
-"""BIST Terminal - kişisel, gecikmeli veriyle çalışan Borsa İstanbul paneli.
+"""EB Terminal - kişisel, gecikmeli veriyle çalışan Borsa İstanbul paneli.
 
 Çalıştırma:
   python server.py   -> tarayıcıda http://127.0.0.1:8765
@@ -87,7 +87,7 @@ class SameOriginMiddleware:
         await self.app(scope, receive, send)
 
 
-app = FastAPI(title="BIST Terminal", lifespan=lifespan)
+app = FastAPI(title="EB Terminal", lifespan=lifespan)
 app.add_middleware(SameOriginMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
@@ -212,7 +212,7 @@ def update_check():
 
     def load():
         req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest",
-                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "bist-terminal"})
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "eb-terminal"})
         with urllib.request.urlopen(req, timeout=8) as r:
             d = json.load(r)
         return {"latest": str(d.get("tag_name", "")).lstrip("vV"), "page": d.get("html_url"),
@@ -337,7 +337,7 @@ def ai_analyze(req: AiRequest):
 
 @app.get("/api/ping")
 def ping():
-    return {"app": "bist-terminal"}
+    return {"app": "eb-terminal"}
 
 
 # ==========================================================================
@@ -981,7 +981,7 @@ def check_alerts() -> int:
                     msg = f"{a['symbol']} {a['value']:g} seviyesinin {COND_TEXT[a['cond']]}: {last:,.2f}"
                 ev = {"id": uuid.uuid4().hex[:8], "alert_id": a["id"], "time": time.time(), "text": msg}
                 data["events"] = ([ev] + data.get("events", []))[:50]
-                desktop_notify("BIST Terminal alarmı", msg)
+                desktop_notify("EB Terminal alarmı", msg)
                 fired += 1
         if fired:
             save_alerts(data)
@@ -1545,7 +1545,8 @@ def portfolio_dividends():
 # ==========================================================================
 # Yedek: izleme listeleri, portföy, çizimler, notlar VE alarmlar
 # ==========================================================================
-BACKUP_FORMAT = "bist-terminal-yedek"
+BACKUP_FORMAT = "eb-terminal-yedek"
+BACKUP_FORMATS = (BACKUP_FORMAT, "bist-terminal-yedek")  # eski adla alınan yedekler de yüklenebilir
 BACKUP_DIR = DATA_DIR / "yedekler"
 
 
@@ -1618,8 +1619,8 @@ def save_safety_copy() -> str:
 def parse_backup(data: Any) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Yedeği baştan sona doğrular; hiçbir şey yazmaz. Eski biçimde (yalnızca durum) alarmlar None döner."""
     if not isinstance(data, dict):
-        raise HTTPException(400, "Bu bir BIST Terminal yedeği değil")
-    wrapped = data.get("format") == BACKUP_FORMAT
+        raise HTTPException(400, "Bu bir EB Terminal yedeği değil")
+    wrapped = data.get("format") in BACKUP_FORMATS
     try:
         state = BackupState.model_validate(data.get("state") if wrapped else data)
         alerts = BackupAlerts.model_validate(data["alerts"]) if wrapped and data.get("alerts") is not None else None
@@ -1778,6 +1779,6 @@ if __name__ == "__main__":
 
     port = pick_port()
     url = f"http://127.0.0.1:{port}"
-    print(f"BIST Terminal: {url}", flush=True)
+    print(f"EB Terminal: {url}", flush=True)
     threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
