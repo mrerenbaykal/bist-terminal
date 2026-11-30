@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIST Terminal</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23F5A524'/%3E%3Cpath d='M7 5.5V18.5M12 4V15.5M17 8V19' stroke='%23111315' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75' fill='%23111315'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75' fill='%23111315'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75' fill='%23111315'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231E3A8A'/%3E%3Cpath d='M7 5.5V18.5M12 4V15.5M17 8V19' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75' fill='%23FFFFFF'/%3E%3C/svg%3E">
 <script>
 // Açılışta yanlış tema bir an görünmesin: CSS'ten önce
 (function () {
@@ -37,11 +37,12 @@ function renkA(ad, a) {
 <link rel="stylesheet" href="/static/bilesenler.css">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/ekler.css">
+<link rel="stylesheet" href="/static/ekran.css">
 </head>
 <body>
 <header class="top">
   <div class="tb1">
-  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#F5A524"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#111315" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#111315"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#111315"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#111315"/></svg><span><span class="b">BIST</span><span class="d3">▸</span>TERMİNAL</span></a>
+  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1E3A8A"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#FFFFFF"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#FFFFFF"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#FFFFFF"/></svg><span><span class="b">BIST</span><span class="d3">▸</span>TERMİNAL</span></a>
   <div class="cmd" role="search">
     <span class="pr" aria-hidden="true">›</span>
     <label for="cmd" class="sr">Hisse veya komut yaz</label>
@@ -80,7 +81,9 @@ function renkA(ad, a) {
 <script src="/static/lwc.js"></script>
 <script src="/static/chart.js"></script>
 <script src="/static/views.js"></script>
+<script src="/static/veri.js"></script>
 <script src="/static/ekler.js"></script>
+<script src="/static/ekran.js"></script>
 <script>
 // ---------------------------------------------------------------- yardımcılar
 const $ = (s, el = document) => el.querySelector(s);
@@ -131,7 +134,10 @@ async function api(path, opts = {}) {
   try { r = await fetch(path, { ...opts, signal: ctl.signal }); }
   catch (e) { throw new Error(e.name === "AbortError" ? "Zaman aşımı" : "Bağlantı hatası"); }
   finally { clearTimeout(timer); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  if (!r.ok) {
+    const { detail } = await r.json().catch(() => ({}));
+    throw new Error(Array.isArray(detail) ? "Geçersiz veri (" + detail.map((x) => (x.loc || []).slice(1).join(".")).join(", ") + ")" : detail || r.statusText);
+  }
   return r.json();
 }
 function toast(msg, ms = 3500) {
@@ -290,10 +296,9 @@ async function loadStrip() {
   try {
     const [o, notes] = await Promise.all([api("/api/overview"), stripNotes().catch(() => ({}))]);
     overviewData = o;
-    if (current.view === "ana") fillHomeHeads();
     const items = [
-      ...o.indices.map((x) => ({ n: x.name || x.symbol, v: fmt(x.last), p: x.pct, go: () => showChart("index", x.symbol, x.name) })),
-      ...o.fx.map((x) => ({ n: x.name, v: fxVal(x), p: x.pct, go: () => go("kur", null, x.symbol) })),
+      ...o.indices.map((x) => ({ n: x.name || x.symbol, v: fmt(x.last), raw: x.last, p: x.pct, go: () => showChart("index", x.symbol, x.name) })),
+      ...o.fx.map((x) => ({ n: x.name, v: fxVal(x), raw: x.last, p: x.pct, go: () => go("kur", null, x.symbol) })),
       { n: "TCMB Politika Faizi", v: o.policy_rate != null ? "%" + fmt(o.policy_rate, 2) : "—", p: null, note: notes.policy, go: () => go("makro") },
       { n: "Yıllık TÜFE" + (o.inflation?.period ? " (" + ayAdi(o.inflation.period) + ")" : ""), v: o.inflation?.yearly != null ? "%" + fmt(o.inflation.yearly, 2) : "—", p: null, note: notes.inflation, go: () => go("makro") },
     ];
@@ -303,7 +308,7 @@ async function loadStrip() {
       const d = document.createElement("button");
       d.type = "button";
       d.className = "t";
-      d.innerHTML = `<span class="n">${esc(it.n)}</span><span class="v"><b>${esc(it.v)}</b>${it.p != null ? `<small class="${cls(it.p)}">${pct(it.p)}</small>` : it.note ? `<small class="not">${esc(it.note)}</small>` : ""}</span>`;
+      d.innerHTML = `<span class="n">${esc(it.n)}</span><span class="v"><b class="${flashCls(priceMove("serit", it.n, it.raw))}">${esc(it.v)}</b>${it.p != null ? `<small class="${cls(it.p)}">${pct(it.p)}</small>` : it.note ? `<small class="not">${esc(it.note)}</small>` : ""}</span>`;
       d.onclick = it.go;
       strip.appendChild(d);
     }
@@ -318,6 +323,7 @@ function setNav(v) {
   for (const b of $("#nav").children) { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-current", b.dataset.v === v ? "page" : "false"); }
 }
 function go(view, symbol, asset) {
+  stopAi(); // sayfadan ayrılınca süren AI yorumu durur, boşuna ücretlendirilmez
   current.view = view;
   if (symbol) current.symbol = symbol;
   if (asset) current.asset = asset;
@@ -339,13 +345,8 @@ async function fetchQuotes(symbols) {
 const HOME_PER = [["1mo", "1A"], ["3mo", "3A"], ["6mo", "6A"], ["1y", "1Y"]];
 const PER_LBL = { "1mo": "1 ayda", "3mo": "3 ayda", "6mo": "6 ayda", "1y": "1 yılda" };
 const X_ICON = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
-const homePanel = (id, title, extra = "") => `<section class="pn hc" aria-labelledby="${id}t">
-  <div class="ph"><div class="hct"><h2 class="h2" id="${id}t">${title}</h2><span class="m hv" id="${id}v">—</span><span class="m hcg" id="${id}c"></span></div>
-  <span class="fl"></span><span class="sub" id="${id}pf"></span><div class="seg sm" role="group" aria-label="${title} grafik dönemi" id="${id}seg"></div>${extra}</div>
-  <div class="chart home" id="${id}ch"><div class="empty">yükleniyor…</div></div></section>`;
 async function viewHome() {
-  current.homeXu = current.homeXu || "3mo";
-  current.homeUs = current.homeUs || "1y";
+  current.homeEdit = false;
   $("#view").innerHTML = `<section class="pn wl" aria-labelledby="wlt">
       <div class="ph"><h2 class="h2" id="wlt">İZLEME LİSTEM</h2><span class="m sub" id="wlcnt"></span><span class="fl"></span>
         <span class="sub">Satıra tıkla → hisse sayfası · <span class="m">EKLE</span> / <span class="m">ÇIKAR</span> komutlarıyla düzenle</span></div>
@@ -353,51 +354,12 @@ async function viewHome() {
       <form class="pfoot" id="wlform"><input class="in" id="wladd" placeholder="Sembol ekle (ör. KCHOL)" aria-label="Sembol ekle" autocomplete="off" style="width:220px">
         <button class="btn" style="height:32px;padding:0 16px">Ekle</button><span class="sub">ya da komut çubuğunda <span class="kbd">EKLE KCHOL</span></span></form>
     </section>
-    <div class="hg">${homePanel("xu", "BIST 100")}${homePanel("us", "USD/TRY", '<a href="#kur" id="tokur" class="lnk">Tüm kurlar ve emtia →</a>')}</div>`;
-  $("#tokur").onclick = (e) => { e.preventDefault(); go("kur"); };
+    <div id="hpanels"></div>`;
   $("#wlform").onsubmit = (e) => { e.preventDefault(); const s = $("#wladd").value.trim(); if (s) run("EKLE " + s); };
   mountWatchlistBar();
   renderWatchlist();
-  homeChart("xu");
-  homeChart("us");
-  fillHomeHeads();
+  renderHomePanels();
 }
-function homeChart(id) {
-  const per = id === "xu" ? current.homeXu : current.homeUs;
-  const seg = $("#" + id + "seg");
-  if (!seg) return;
-  seg.innerHTML = HOME_PER.map(([k, l]) => `<button type="button" class="${k === per ? "on" : ""}" aria-pressed="${k === per}" data-k="${k}">${l}</button>`).join("");
-  seg.onclick = (e) => {
-    const b = e.target.closest("button[data-k]");
-    if (!b) return;
-    if (id === "xu") current.homeXu = b.dataset.k; else current.homeUs = b.dataset.k;
-    homeChart(id);
-  };
-  const url = id === "xu" ? `/api/history/index/XU100?period=${per}` : `/api/history/fx/USD?period=${per}`;
-  api(url).then((pts) => {
-    const el = $("#" + id + "ch");
-    if (!el || (id === "xu" ? current.homeXu : current.homeUs) !== per) return;
-    lineChart(el, pts, id === "xu" ? {} : { dec: 4, color: "var(--blue)" });
-    const ok = (pts || []).filter((p) => p.v != null);
-    $("#" + id + "pf").innerHTML = ok.length > 1 ? `${PER_LBL[per]} <span class="m" style="color:var(--text)">${pct((ok[ok.length - 1].v / ok[0].v - 1) * 100)}</span>` : "";
-  }).catch(() => { const el = $("#" + id + "ch"); if (el) el.innerHTML = '<div class="empty">Grafik verisi alınamadı</div>'; });
-}
-function fillHomeHeads() {
-  const o = overviewData;
-  if (!o || !$("#xuv")) return;
-  const xu = o.indices.find((x) => x.symbol === "XU100") || o.indices[0], us = o.fx.find((x) => x.symbol === "USD") || o.fx[0];
-  const put = (id, q, dec) => {
-    if (!q || q.last == null) return;
-    const ch = q.change != null ? q.change : q.pct != null ? q.last - q.last / (1 + q.pct / 100) : null;
-    $("#" + id + "v").textContent = fmt(q.last, dec);
-    const c = $("#" + id + "c");
-    c.className = "m hcg " + cls(q.pct);
-    c.textContent = ch != null ? `${sgn(ch, dec)} · ${pct(q.pct)}` : pct(q.pct);
-  };
-  put("xu", xu, 2);
-  put("us", us, 4);
-}
-
 async function renderWatchlist() {
   const box = $("#wl");
   if (!box) return;
@@ -421,8 +383,8 @@ async function renderWatchlist() {
     <th scope="col" class="c">Gün aralığı (düşük – yüksek)</th><th scope="col">Hacim</th><th scope="col" class="xc"><span class="sr">İşlem</span></th></tr></thead><tbody>
     ${qs.map((q) => q.error
       ? `<tr data-s="${esc(q.symbol)}"><td><span class="sym">${esc(q.symbol)}</span><span class="nm">${esc(nm(q.symbol))}</span></td><td colspan="5" class="d3" style="text-align:left;font-family:var(--font-ui)"><span aria-hidden="true">!</span> Veri alınamadı</td><td class="xc">${rmBtn(q.symbol)}</td></tr>`
-      : `<tr class="click" data-s="${esc(q.symbol)}"><td><span class="sym">${esc(q.symbol)}</span><span class="nm" title="${esc(nameCache[q.symbol] || "")}">${esc(nm(q.symbol))}</span></td>
-        <td class="lp">${fmt(q.last)}</td><td class="${cls(q.change)}">${sgn(q.change)}</td><td><span class="${pillCls(q.pct)}">${pct(q.pct)}</span></td>
+      : `<tr class="click" data-s="${esc(q.symbol)}"><td>${logoHtml(q.symbol)}<span class="sym">${esc(q.symbol)}</span><span class="nm" title="${esc(nameCache[q.symbol] || "")}">${esc(nm(q.symbol))}</span></td>
+        <td class="lp${flashCls(priceMove("liste", q.symbol, q.last))}">${fmt(q.last)}</td><td class="${cls(q.change)}">${sgn(q.change)}</td><td><span class="${pillCls(q.pct)}">${pct(q.pct)}</span></td>
         <td>${range(q)}</td><td class="d2">${big(q.volume)}</td><td class="xc">${rmBtn(q.symbol)}</td></tr>`).join("")}</tbody></table></div>`;
   box.querySelectorAll("tr.click[data-s]").forEach((tr) => (tr.onclick = (e) => { if (!e.target.closest("[data-rm]")) go("hisse", tr.dataset.s); }));
   box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); run("ÇIKAR " + b.dataset.rm); }));
@@ -435,7 +397,7 @@ const ICO_BELL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" st
 async function viewStock() {
   const s = current.symbol;
   $("#view").innerHTML = `<section class="pn hb" aria-label="${esc(s)} özeti"><div class="hbi">
-      <div class="hb1"><h1 class="hsym">${esc(s)}</h1><span class="hname" id="sname">${esc(nameCache[s] ? shortName(nameCache[s]) : "")}</span></div>
+      ${logoHtml(s, "big")}<div class="hb1"><h1 class="hsym">${esc(s)}</h1><span class="hname" id="sname">${esc(nameCache[s] ? shortName(nameCache[s]) : "")}</span></div>
       <div class="hb2"><div class="hpx"><span class="m hlast" id="slast">…</span><span class="m hchg" id="schg"></span></div><span class="sub" id="swhen"></span></div>
       <dl class="hdl" id="sdl"></dl>
       <span class="fl"></span>
@@ -551,6 +513,7 @@ function viewPortfolio() {
   };
   renderPortfolio();
   renderPerf();
+  renderPfDividends();
 }
 async function renderPortfolio() {
   const pf = state.portfolio;
@@ -588,7 +551,7 @@ async function renderPortfolio() {
   const qty = (x) => fmt(x, x % 1 ? 2 : 0);
   const grp = (list) => list.reduce((g, r) => { if (r.value != null) { g.v += r.value; g.c += r.cost; g.d += r.dayPl || 0; } return g; }, { v: 0, c: 0, d: 0 });
   const rm = (r, fund) => `<button type="button" class="xb" data-rm="${esc(r.symbol)}" data-ft="${fund ? "1" : ""}" aria-label="${esc(r.symbol)} pozisyonunu sil" title="Pozisyonu sil (${fund ? "FONSAT" : "SAT"} ${esc(r.symbol)})">${X_ICON}</button>`;
-  const row = (r, fund) => `<tr class="click" data-s="${esc(r.symbol)}" data-t="${fund ? "fund" : "stock"}"><td><span class="sym">${esc(r.symbol)}</span>${fund && r.name ? `<span class="nm fnm" title="${esc(r.name)}">${esc(shortName(r.name))}</span>` : ""}</td>
+  const row = (r, fund) => `<tr class="click" data-s="${esc(r.symbol)}" data-t="${fund ? "fund" : "stock"}"><td>${fund ? "" : logoHtml(r.symbol)}<span class="sym">${esc(r.symbol)}</span>${fund && r.name ? `<span class="nm fnm" title="${esc(r.name)}">${esc(shortName(r.name))}</span>` : ""}</td>
     <td>${qty(r.qty)}</td><td class="d2">${fmt(r.cost / r.qty, fund ? 4 : 2)}</td><td>${fmt(r.last, fund ? 4 : 2)}</td><td class="${cls(r.dayPl)}">${sgn(r.dayPl, 0)}</td>
     <td>${fmt(r.value, 0)}</td><td class="${cls(r.pl)}">${sgn(r.pl, 0)}</td><td class="${cls(r.plPct)}">${pct(r.plPct)}</td><td class="d2">${r.w != null ? "%" + fmt(r.w, 2) : "—"}</td><td class="xc">${rm(r, fund)}</td></tr>`;
   const section = (list, fund) => {
@@ -655,7 +618,7 @@ async function viewFx() {
       name = r.name + " getirisi"; val = r.yield != null ? "%" + fmt(r.yield) : "—";
       const bp = r.change != null ? Math.round(r.change * 100) : null;
       chg = bp == null ? ["", ""] : [`${bp > 0 ? "+" : bp < 0 ? "−" : ""}${Math.abs(bp)} bp`, bp < 0 ? "up" : bp > 0 ? "down" : ""];
-      color = "var(--accent)"; url = `/api/history/bond/${encodeURIComponent(sel.key)}?period=${p}`; opts = { color, suffix: "%" };
+      color = "var(--teal)"; url = `/api/history/bond/${encodeURIComponent(sel.key)}?period=${p}`; opts = { color, suffix: "%" };
     } else {
       const a = list.find((x) => x.symbol === sel.key) || { name: sel.key, unit: "₺" };
       dec = fxDec(a); name = a.name; val = a.last != null ? fxVal(a) : "—"; chg = [pct(a.pct), cls(a.pct)];
@@ -838,6 +801,7 @@ async function viewMacro() {
 }
 
 function showChart(kind, symbol, name) {
+  stopAi();
   current.view = "grafik";
   setNav("");
   const v = $("#view");
@@ -860,7 +824,7 @@ const HELP_GROUPS = [
   ["İzleme listesi", [["EKLE ASELS GARAN", "Aktif listeye bir ya da daha çok hisse ekler"], ["ÇIKAR ASELS", "Listeden çıkarır"], ["LİSTE Temettü", "Belirtilen izleme listesine geçer (yoksa oluşturur)"]]],
   ["Portföy", [["AL THYAO 100 285,50", "100 adet, 285,50 ₺ maliyetle ekler; varsa ortalamayı günceller"], ["SAT THYAO 40", "40 adet düşer; adet yazmazsan pozisyonu siler"], ["FONAL AFA 1000 1,23", "TEFAS fonu ekler (kod, pay, birim maliyet)"], ["FONSAT AFA 500", "Fondan pay düşer; pay yazmazsan pozisyonu siler"]]],
   ["Alarm", [["ALARM THYAO > 320", "Fiyat 320'nin üstüne çıkınca"], ["ALARM THYAO < 300", "Fiyat 300'ün altına inince"], ["ALARM THYAO %5", "Günlük hareket %5'i geçince"]]],
-  ["Hisse sekmeleri", [["MALİ · SEKTÖR · ANALİST · TEMETTÜ THYAO", "Dolar/TL bilanço, marjlar, rakipler, analist ve temettü"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
+  ["Hisse sekmeleri", [["MALİ · SEKTÖR · ANALİST · TEMETTÜ THYAO", "Dolar/TL bilanço, marjlar, rakipler, analist ve temettü"], ["AI THYAO", "Yapay zekâ yorumu (kendi API anahtarınla)"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
   ["Karşılaştırma ve grafikler", [["ÇOKLU THYAO ASELS XU100 XBANK", "4 grafiği aynı ekranda yan yana açar"], ["KARŞILAŞTIR THYAO PGSUS XU100 USD", "Yüzde getiri grafiği"], ["DOLAR · EURO · STERLİN", "Kur grafikleri"], ["ALTIN · ÇEYREK · ONS · GÜMÜŞ · PETROL · WTI", "Emtia grafikleri"], ["XU100 · XU030", "Endeks grafiği (indikatör, Fibonacci, cetvel ve çizim araçlarıyla)"]]],
   ["Klavye", [["/  ·  Ctrl+K", "Komut çubuğuna git"], ["↑ ↓ · Tab · Enter · Esc", "Önerilerde gez, tamamla, çalıştır, temizle"], ["Esc (komut dışında)", "Ana ekrana döner"]]],
 ];
@@ -992,7 +956,7 @@ async function run(text) {
       }
       case "AL": case "FONAL": {
         const type = cmd === "FONAL" ? "fund" : "stock";
-        const [s, q, c] = [args[0], parseNum(parts[2]), parseNum(parts[3])];
+        const [s, q, c] = [args[0], parseTrNum(parts[2], { qty: true }), parseNum(parts[3])]; // "1.000" adet = bin
         if (!s || !(q > 0) || !(c > 0)) throw new Error(type === "fund" ? "Örnek: FONAL AFA 1000 1,23  (fon kodu adet birim maliyet)" : "Örnek: AL THYAO 100 285,50  (sembol adet maliyet)");
         const ex = state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === type);
         if (ex) { ex.cost = ex.cost + q * c; ex.qty += q; } else state.portfolio.push({ symbol: s, qty: q, cost: q * c, type });
@@ -1002,7 +966,7 @@ async function run(text) {
         return go("portfoy");
       }
       case "SAT": case "FONSAT": {
-        const s = args[0], hasQ = parts[2] !== undefined, q = hasQ ? parseNum(parts[2]) : null;
+        const s = args[0], hasQ = parts[2] !== undefined, q = hasQ ? parseTrNum(parts[2], { qty: true }) : null;
         if (!s) throw new Error(cmd === "FONSAT" ? "Örnek: FONSAT AFA 500" : "Örnek: SAT THYAO 40");
         if (hasQ && !(q > 0)) throw new Error("Geçerli bir miktar yaz: ör. " + (cmd === "FONSAT" ? "FONSAT AFA 500" : "SAT THYAO 40"));
         const want = cmd === "FONSAT" ? "fund" : "stock";
@@ -1023,6 +987,12 @@ async function run(text) {
         }
         return go("coklu");
       }
+      case "AI": case "YORUMLA": {
+        const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
+        if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
+        current.stockTab = "ai"; // yorum otomatik başlamaz: ücretli olduğu için Yorumla düğmesi beklenir
+        return go("hisse", sym);
+      }
       case "SEKTOR": case "RAKIP": {
         const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
         if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
@@ -1036,8 +1006,7 @@ async function run(text) {
       case "LISTE": {
         const lname = parts.slice(1).join(" ").trim();
         if (!lname) throw new Error("Liste adı yaz: ör. LİSTE Temettü");
-        await switchWatchlist(lname);
-        toast(`"${lname}" izleme listesi aktif`);
+        toast(`"${await switchWatchlist(lname)}" izleme listesi aktif`);
         return go("ana");
       }
       default:
@@ -1064,6 +1033,7 @@ const COMMANDS = [
   ["LİSTE", ["AD"], "Belirtilen izleme listesine geçer (yoksa oluşturur)", "LİSTE Temettü", 1],
   ["H", ["SEMBOL"], "Hisse sayfasını açar (sembolü tek başına yazmak da olur)", "H THYAO", 1],
   ["MALİ", ["SEMBOL"], "Mali tablolar (₺ / $) ve marjlar sekmesini açar", "MALİ ASELS", "h"],
+  ["AI", ["SEMBOL"], "Hissenin yapay zekâ yorumu sekmesini açar", "AI ASELS", "h"],
   ["SEKTÖR", ["SEMBOL"], "Sektör rakipleriyle çarpan kıyaslamasını açar", "SEKTÖR ASELS", "h"],
   ["ANALİST", ["SEMBOL"], "Analist hedeflerini açar", "ANALİST ASELS", "h"],
   ["TEMETTÜ", ["SEMBOL"], "Temettü ve sermaye artırımları", "TEMETTÜ ASELS", "h"],
@@ -1081,7 +1051,7 @@ const COMMANDS = [
   ["GÜMÜŞ", [], "Gram gümüş grafiği", "GÜMÜŞ"], ["PETROL", [], "Brent petrol grafiği", "PETROL"], ["WTI", [], "WTI petrol ($)", "WTI"],
   ["XU100", [], "BIST 100 grafiği", "XU100"], ["XU030", [], "BIST 30 grafiği", "XU030"],
 ];
-const CMD_ALIAS = { HISSE: "H", SIL: "ÇIKAR", CMP: "KARŞILAŞTIR", GRID: "ÇOKLU", RAKIP: "SEKTÖR", BEDELSIZ: "TEMETTÜTAKVİM", SERMAYE: "TEMETTÜTAKVİM", FA: "MALİ", ANR: "ANALİST", DVD: "TEMETTÜ", NOTLAR: "NOT", EQS: "TARAMA", SCAN: "TEKNİK", P: "PORTFÖY", M: "MAKRO", A: "ANA" };
+const CMD_ALIAS = { YORUMLA: "AI", HISSE: "H", SIL: "ÇIKAR", CMP: "KARŞILAŞTIR", GRID: "ÇOKLU", RAKIP: "SEKTÖR", BEDELSIZ: "TEMETTÜTAKVİM", SERMAYE: "TEMETTÜTAKVİM", FA: "MALİ", ANR: "ANALİST", DVD: "TEMETTÜ", NOTLAR: "NOT", EQS: "TARAMA", SCAN: "TEKNİK", P: "PORTFÖY", M: "MAKRO", A: "ANA" };
 const ARG_HINT = {
   ADET: "ADET: lot sayısı, örneğin 100", FİYAT: "FİYAT: ₺ cinsinden, virgülle yazılabilir, örneğin 285,50",
   KOŞUL: "KOŞUL: > 320 üstüne çıkınca · < 300 altına inince · %5 günlük hareket", FON: "FON: üç harfli TEFAS kodu, örneğin AFA",
@@ -1321,7 +1291,8 @@ async function checkUpdate() {
     lastTick = Date.now();
     loadStrip();
     pollAlertEvents(false);
-    if (current.view === "ana") renderWatchlist();
+    if (current.view === "ana") { renderWatchlist(); refreshPanelHeads(); }
+    if (current.view === "piyasa") loadMarket(false);
     if (current.view === "portfoy") renderPortfolio();
   };
   setInterval(() => { if (!document.hidden) tick(); }, 60000);

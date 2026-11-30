@@ -1,4 +1,4 @@
-"""Uygulama simgesini (logodaki turuncu kare + üç mum) PNG, ICO ve ICNS olarak üretir.
+"""Uygulama simgesini (logodaki lacivert kare + üç beyaz mum) PNG, ICO ve ICNS olarak üretir.
 Kullanım: python paketleme/ikon_uret.py   (Pillow gerekir)"""
 import subprocess
 import sys
@@ -17,8 +17,8 @@ def logo(size: int, pad: float) -> Image.Image:
     off = size * pad
     k = (size - 2 * off) / 24
     P = lambda v: off + v * k  # noqa: E731
-    d.rounded_rectangle([P(0), P(0), P(24), P(24)], radius=6 * k, fill="#F5A524")
-    dark = "#111315"
+    d.rounded_rectangle([P(0), P(0), P(24), P(24)], radius=6 * k, fill="#1E3A8A")
+    dark = "#FFFFFF"  # mumlar
     for x, y1, y2 in ((7, 5.5, 18.5), (12, 4, 15.5), (17, 8, 19)):
         w = 1.5 * k
         d.rounded_rectangle([P(x) - w / 2, P(y1), P(x) + w / 2, P(y2)], radius=w / 2, fill=dark)

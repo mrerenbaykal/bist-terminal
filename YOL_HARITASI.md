@@ -8,6 +8,10 @@
 - BIST genel nakit temettü ve bedelli/bedelsiz sermaye artırımı takvimi (`TEMETTÜTAKVİM`)
 - 2x2 çoklu grafik ekranı (`ÇOKLU`), sekmeli çoklu izleme listesi (`LİSTE`), grafikte Fibonacci ve yüzde/gün cetveli
 - Portföy CSV içe/dışa aktarma, tek tıkla JSON veri yedekleme/geri yükleme ve `FONSAT` komutu
+- Lacivert tema ve simge, şirket logoları, takvimde ülke bayrakları ve önem etiketleri
+- Piyasa ekranında dakikalık yenileme ve yeşil/kırmızı fiyat parlaması
+- Özelleştirilebilir ana ekran panelleri (endeks, kur/emtia, fon, hisse)
+- AI ile hisse yorumu (kullanıcının kendi Claude API anahtarıyla)
 - Makro: enflasyon grafiği ve "Yıllık TÜFE · Ay" etiketi düzeltmesi
 - Apple / Windows imzalama altyapısı (IMZALAMA.md) ve etiket sürüm senkronizasyonu
 
@@ -45,4 +49,6 @@
 ## Bilinen eksikler
 - Windows sürümü gerçek bir Windows bilgisayarda henüz denenmedi (exe derleniyor).
 - GitHub'ın derlediği Mac zip'i (137 MB) yerel derlemeden (56 MB) büyük; nedeni incelenmeli.
+- İş Yatırım sektör listesi boş dönüyor; Tarama sayfasında sektör filtresi seçeneği çıkmıyor (BIST sektör endeksleri çalışıyor).
+- Enflasyon muhasebesi uygulayan şirketlerde tek çeyrek ve dolar değerleri yaklaşıktır.
 - doviz.com yedek tahvil kaynağı çalışmıyor (asıl kaynak TradingView çalışıyor).

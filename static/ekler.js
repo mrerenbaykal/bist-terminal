@@ -6,6 +6,44 @@
 // 5) 2x2 Çoklu Grafik ekranı (ÇOKLU)
 // 6) BIST genel temettü ve bedelli/bedelsiz sermaye artırımı takvimi
 
+// ============================================================ ONAY PENCERESİ
+// Tarayıcının confirm() penceresi uygulama penceresinde her zaman çıkmaz; kendi penceremiz seçilen düğmenin anahtarını döndürür.
+// Esc, dışarı tıklama ve Vazgeç null döndürür. html çağıran tarafından esc() ile güvenli hâle getirilmiş olmalı.
+// opts.onOpen: pencere açılınca; opts.validate: düğmeye basılınca (false dönerse pencere açık kalır)
+function askDialog(title, html, buttons, opts = {}) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement, box = document.createElement("div");
+    box.className = "dlg-bg";
+    box.innerHTML = `<div class="dlg pn" role="dialog" aria-modal="true" aria-labelledby="dlgt"><h2 class="h2" id="dlgt">${esc(title)}</h2><div class="dlg-b">${html}</div>
+      <div class="dlg-f"><button type="button" class="btn2" data-k="">Vazgeç</button>${buttons.map(([k, l, c]) => `<button type="button" class="${c || "btn"}" data-k="${k}">${esc(l)}</button>`).join("")}</div></div>`;
+    const close = (v) => { document.removeEventListener("keydown", onKey, true); box.remove(); if (prev && prev.isConnected) prev.focus(); resolve(v || null); };
+    const onKey = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); return close(null); }
+      if (e.key !== "Tab") return;
+      const bs = [...box.querySelectorAll("button, input, select")].filter((x) => !x.disabled && x.offsetParent), i = bs.indexOf(document.activeElement);
+      e.preventDefault();
+      bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
+    };
+    let busy = false;
+    box.onclick = async (e) => {
+      if (e.target === box) return close(null);
+      const b = e.target.closest(".dlg-f button[data-k]"); // pencere içindeki seçim düğmeleri pencereyi kapatmaz
+      if (!b) return;
+      if (!b.dataset.k || !opts.validate) return close(b.dataset.k);
+      if (busy) return;
+      busy = b.disabled = true;
+      const ok = await opts.validate().catch(() => false);
+      busy = b.disabled = false;
+      if (ok && box.isConnected) close(b.dataset.k);
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(box);
+    if (opts.onOpen) opts.onOpen();
+    box.querySelector(".dlg-f button").focus(); // varsayılan odak Vazgeç'te: Enter veri değiştirmez
+  });
+}
+
 // ============================================================ 1. ÇOKLU İZLEME LİSTESİ
 function ensureWatchlists() {
   if (!state.watchlists || typeof state.watchlists !== "object" || Array.isArray(state.watchlists)) state.watchlists = {};
@@ -14,7 +52,7 @@ function ensureWatchlists() {
     state.watchlists["Ana Liste"] = Array.isArray(state.watchlist) ? state.watchlist.slice() : [];
     state.active_watchlist = "Ana Liste";
   }
-  if (!state.active_watchlist || !(state.active_watchlist in state.watchlists)) {
+  if (!state.active_watchlist || !Object.hasOwn(state.watchlists, state.active_watchlist)) {
     state.active_watchlist = Object.keys(state.watchlists)[0];
   }
   state.watchlist = state.watchlists[state.active_watchlist];
@@ -29,9 +67,10 @@ function syncActiveWatchlistBeforeSave() {
 
 async function switchWatchlist(name) {
   ensureWatchlists();
-  const clean = String(name || "").trim().slice(0, 28);
-  if (!clean) return;
-  if (!(clean in state.watchlists)) state.watchlists[clean] = [];
+  const wanted = cleanListName(name);
+  if (!wanted) throw new Error("Bu liste adı kullanılamaz");
+  const clean = findListName(state.watchlists, wanted) ?? wanted; // "temettü" yazınca var olan "Temettü" açılır
+  if (!Object.hasOwn(state.watchlists, clean)) state.watchlists[clean] = [];
   state.active_watchlist = clean;
   state.watchlist = state.watchlists[clean];
   await saveState();
@@ -39,6 +78,7 @@ async function switchWatchlist(name) {
     mountWatchlistBar();
     renderWatchlist();
   }
+  return clean;
 }
 
 function mountWatchlistBar() {
@@ -70,19 +110,18 @@ function mountWatchlistBar() {
       : `<button type="button" class="chip" id="wlnewb" title="Yeni izleme listesi oluştur">+ Yeni liste</button>`);
 
   bar.querySelectorAll("button[data-wl]").forEach((b) => {
-    b.onclick = (e) => {
+    b.onclick = async (e) => {
       const del = e.target.closest("[data-wldel]");
-      if (del) {
-        e.stopPropagation();
-        const target = del.dataset.wldel;
-        delete state.watchlists[target];
-        state.active_watchlist = Object.keys(state.watchlists)[0] || "Ana Liste";
-        ensureWatchlists();
-        saveState().then(() => { mountWatchlistBar(); renderWatchlist(); });
-        toast(`"${target}" listesi silindi`);
-        return;
-      }
-      switchWatchlist(b.dataset.wl);
+      if (!del) return switchWatchlist(b.dataset.wl).catch((err) => toast(err.message));
+      e.stopPropagation();
+      const target = del.dataset.wldel, items = state.watchlists[target] || [];
+      const ok = await askDialog("Listeyi sil", `<p><b>${esc(target)}</b> listesi ve içindeki ${items.length} hisse silinsin mi? Bu işlem geri alınamaz.</p>${items.length ? `<p class="sub m">${items.map(esc).join(" · ")}</p>` : ""}`, [["sil", "Listeyi sil"]]);
+      if (!ok || !Object.hasOwn(state.watchlists, target) || Object.keys(state.watchlists).length < 2) return;
+      delete state.watchlists[target];
+      if (state.active_watchlist === target) state.active_watchlist = Object.keys(state.watchlists)[0];
+      ensureWatchlists();
+      try { await saveState(); toast(`"${target}" listesi silindi`); } catch (err) { toast("Kaydedilemedi: " + err.message); }
+      mountWatchlistBar(); renderWatchlist();
     };
   });
   const addBtn = document.getElementById("wlnewb");
@@ -94,7 +133,7 @@ function mountWatchlistBar() {
     e.preventDefault();
     const v = document.getElementById("wlnewin").value.trim();
     current.wlAdding = false;
-    if (v) switchWatchlist(v);
+    if (v) switchWatchlist(v).catch((err) => { toast(err.message); mountWatchlistBar(); });
     else mountWatchlistBar();
   };
 }
@@ -138,7 +177,7 @@ async function tabFinancialsExt(el, s) {
     $("#funit").innerHTML = `Çeyreklik/yıllık finansal marj ve rasyo trendleri · İş Yatırım`;
     const rat = d.ratios || { periods: [], series: [] };
     if (!rat.series || !rat.series.length) {
-      $("#fcontent").innerHTML = '<div class="empty"><span aria-hidden="true">!</span> Bu şirket için standart marj/oran serisi hesaplanamadı (banka/finans formatı olabilir)</div>';
+      $("#fcontent").innerHTML = '<div class="empty"><span aria-hidden="true">!</span> Marj ve oranlar sanayi formatındaki bilançolar için hesaplanır; banka ve finans şirketlerinde gösterilmez</div>';
       return;
     }
     const labs = rat.periods.map((p) => finPer(p, current.finQ));
@@ -156,10 +195,10 @@ async function tabFinancialsExt(el, s) {
           const col = v < 0 ? "var(--down)" : sr.key === "netdebt_eq" ? "var(--orange)" : "var(--blue)";
           return `<div class="rat-col" title="${fmtV(v)}"><span>${fmt(v, sr.unit === "×" ? 2 : 1)}</span><i style="height:${h.toFixed(1)}%;background:${col}"></i></div>`;
         }).join("")}</div>
-        <div class="rat-x">${labs.map((l) => `<span>${esc(l)}</span>`).join("")}</div>
+        <div class="rat-x">${labs.map((l) => `<span>${esc(l.replace("/", "\n"))}</span>`).join("")}</div>
       </div>`;
     }).join("")}</div>
-    <div class="sub" style="padding:0 14px 12px">Gelir tablosu marjları çeyreklik modda kümülatif etkiden arındırılmış tekil çeyrek değerleriyle, ROE ise yıllıklandırılmış net kâr üzerinden hesaplanır.</div>`;
+    <div class="sub" style="padding:0 14px 12px">${current.finQ ? "Marjlar tek çeyreğin, ROE son 4 çeyreğin kârıyla hesaplanır." : "Marjlar ve ROE yıl toplamıyla hesaplanır."} FAVÖK = net faaliyet kârı + amortisman. Net borç = finansal borçlar − nakit − kısa vadeli finansal yatırımlar. Enflasyon muhasebesi uygulayan şirketlerde çeyrekler farklı satın alma gücüyle raporlandığından tek çeyrek değerleri yaklaşıktır.</div>`;
     return;
   }
 
@@ -179,7 +218,7 @@ async function tabFinancialsExt(el, s) {
   const rateFor = (p) => (usdMap[p] && (usdMap[p][rateType] || usdMap[p].end)) || null;
 
   $("#funit").innerHTML = isUsd
-    ? `milyon $ (${current.finStmt === "balance" ? "dönem sonu" : "dönem ort."} USD/TRY kuruyla) · Komut: <span class="kbd">MALİ ${esc(s)}</span>`
+    ? `milyon $ (${current.finStmt === "balance" ? "dönem sonu" : "yılbaşından dönem sonuna ortalama"} USD/TRY kuruyla) · Komut: <span class="kbd">MALİ ${esc(s)}</span>`
     : `milyon ₺ · İş Yatırım (KAP raporlarından) · Komut: <span class="kbd">MALİ ${esc(s)}</span>`;
 
   const rows = rawRows.map((r) => ({
@@ -244,7 +283,7 @@ async function tabFinancialsExt(el, s) {
     };
     plot.onmouseleave = () => { hl.setAttribute("d", "M0 0"); tip.style.display = "none"; };
 
-    const rateRow = isUsd ? `<tr class="tot"><td class="d3">Baz alınan USD/TRY (${current.finStmt === "balance" ? "dönem sonu" : "dönem ort."})</td>${periods.map((p) => `<td class="d3">${rateFor(p) ? fmt(rateFor(p), 2) : "—"}</td>`).join("")}</tr>` : "";
+    const rateRow = isUsd ? `<tr class="tot"><td class="d3">Baz alınan USD/TRY (${current.finStmt === "balance" ? "dönem sonu" : "yılbaşından ort."})</td>${periods.map((p) => `<td class="d3">${rateFor(p) ? fmt(rateFor(p), 2) : "—"}</td>`).join("")}</tr>` : "";
     $("#ftbl").innerHTML = `<div style="overflow-x:auto"><table class="t fin"><thead><tr><th scope="col">Kalem (${isUsd ? "mn $" : "mn ₺"})</th>${labs.map((l) => `<th scope="col">${esc(l)}</th>`).join("")}</tr></thead><tbody>
       ${rateRow}
       ${rows.map((r, i) => { const k = pick.indexOf(i); return `<tr class="click${strong(r) || k >= 0 ? " strong" : ""}${k >= 0 ? " sel" : ""}" data-i="${i}" title="Grafiğe ekle"><td>${k >= 0 ? `<i class="sq" style="background:var(--${cols[k]})"></i>` : ""}${esc(r.item)}</td>${r.values.map((v) => `<td class="${v < 0 ? "dn" : ""}">${mn(v)}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>
@@ -269,6 +308,7 @@ async function tabPeers(el, s) {
   if (!el.isConnected) return;
 
   const me = d.target || {}, med = d.median || {}, rel = d.relative_pct || {};
+  const used = d.used || {};
   const discBadge = (v) => {
     if (v == null || isNaN(v)) return "";
     return v <= -2 ? `<span class="tag pu">%${fmt(Math.abs(v), 1)} iskontolu</span>`
@@ -276,11 +316,11 @@ async function tabPeers(el, s) {
       : `<span class="tag">Medyana paralel</span>`;
   };
   const cards = [
-    ["F/K", fmt(me.pe), med.pe != null ? `Sektör medyanı ${fmt(med.pe)}` : "—", discBadge(rel.pe)],
-    ["PD/DD", fmt(me.pb), med.pb != null ? `Sektör medyanı ${fmt(med.pb)}` : "—", discBadge(rel.pb)],
-    ["FD/FAVÖK", fmt(me.ev_ebitda), med.ev_ebitda != null ? `Sektör medyanı ${fmt(med.ev_ebitda)}` : "—", discBadge(rel.ev_ebitda)],
-    ["ROE (Özsermaye kârlılığı)", me.roe != null ? "%" + fmt(me.roe, 1) : "—", med.roe != null ? `Sektör medyanı %${fmt(med.roe, 1)}` : "—",
-      me.roe != null && med.roe != null ? (me.roe >= med.roe ? '<span class="tag pu">Medyan üstü</span>' : '<span class="tag">Medyan altı</span>') : ""],
+    ["F/K", fmt(me.pe), med.pe != null ? `Medyan ${fmt(med.pe)} · ${used.pe} şirket` : "—", discBadge(rel.pe)],
+    ["PD/DD", fmt(me.pb), med.pb != null ? `Medyan ${fmt(med.pb)} · ${used.pb} şirket` : "—", discBadge(rel.pb)],
+    ["FD/FAVÖK", fmt(me.ev_ebitda), med.ev_ebitda != null ? `Medyan ${fmt(med.ev_ebitda)} · ${used.ev_ebitda} şirket` : "—", discBadge(rel.ev_ebitda)],
+    ["ROE (Özsermaye kârlılığı)", me.roe != null ? "%" + fmt(me.roe, 1) : "—", med.roe != null ? `Medyan %${fmt(med.roe, 1)} · ${used.roe} şirket` : "—",
+      me.roe != null && med.roe != null && used.roe >= 3 ? (me.roe >= med.roe ? '<span class="tag pu">Medyan üstü</span>' : '<span class="tag">Medyan altı</span>') : ""],
   ];
 
   el.innerHTML = `<div class="peer-top">
@@ -304,7 +344,7 @@ async function tabPeers(el, s) {
       <span>1Y Getiri <b class="m">${med.ret_1y != null ? pct(med.ret_1y, 1) : "—"}</b></span>
     </div>
     <div id="peertbl" class="bx"></div>
-    <p class="sub" style="margin:8px 0 0">Negatif veya aşırı uç (>500) çarpanlar sektör medyanı hesabına dahil edilmez. Satıra tıklayarak rakip hisseye geçebilirsin.</p>`;
+    <p class="sub" style="margin:8px 0 0">Negatif veya aşırı uç (>500) çarpanlar medyana girmez. İskonto/prim rozeti için grupta en az 3 şirketin verisi gerekir. Satıra tıklayarak rakip hisseye geçebilirsin.</p>`;
 
   $("#peersec").onchange = (e) => {
     current.peerSectorFor = s;
@@ -313,7 +353,7 @@ async function tabPeers(el, s) {
   };
 
   sortableTable($("#peertbl"), [
-    { key: "symbol", label: "Sembol", fmt: (v, r) => `<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
+    { key: "symbol", label: "Sembol", fmt: (v, r) => `${logoHtml(v)}<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
     { key: "price", label: "Son (₺)", fmt: (v) => fmt(v) },
     { key: "mcap", label: "Piyasa Değeri", fmt: (v) => (v != null ? big(v * 1e6) + " ₺" : "—") },
     { key: "pe", label: "F/K", fmt: (v) => (v != null && v > 0 ? fmt(v) : '<span class="d3">—</span>') },
@@ -387,35 +427,32 @@ function mountPortfolioExtras(computedRows) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    const txt = await file.text();
-    const lines = txt.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    let added = 0;
-    for (const line of lines) {
-      const sep = line.includes(";") ? ";" : ",";
-      const cols = line.split(sep).map((c) => c.replace(/^"|"$/g, "").trim());
-      if (!cols[0] || /^(sembol|symbol|kod|fon)/i.test(cols[0])) continue;
-      const sym = norm(cols[0]).replace(/\.IS$/, "");
-      const second = cols[1] && /^(stock|fund|hisse|fon)$/i.test(cols[1]);
-      const rawType = second ? cols[1].toLowerCase() : (cols[3] || "").toLowerCase();
-      const qty = parseNum(second ? cols[2] : cols[1]);
-      const unitCost = parseNum(second ? cols[3] : cols[2]);
-      if (!sym || !(qty > 0) || !(unitCost > 0)) continue;
-      const type = rawType === "fund" || rawType === "fon" ? "fund" : "stock";
-      const ex = state.portfolio.find((p) => p.symbol === sym && (p.type || "stock") === type);
-      if (ex) { ex.cost += qty * unitCost; ex.qty += qty; }
-      else state.portfolio.push({ symbol: sym, qty, cost: qty * unitCost, type });
-      added++;
+    const { rows, errors } = parsePortfolioCsv(await file.text());
+    if (!rows.length) return toast(errors[0] || "CSV'de geçerli satır yok (Örnek: THYAO;100;285,50)", 8000);
+    const num4 = (v) => fmt(v, v % 1 ? 4 : 0);
+    const choice = await askDialog("CSV içe aktar", `<p>${rows.length} varlık okundu. Sayıları kontrol et:</p>
+      <div class="dlg-t"><table class="t"><thead><tr><th scope="col">Varlık</th><th scope="col">Adet</th><th scope="col">Birim maliyet</th><th scope="col">Toplam</th></tr></thead><tbody>${rows.map((r) =>
+        `<tr><td><span class="sym">${esc(r.symbol)}</span>${r.type === "fund" ? ' <span class="sub">fon</span>' : ""}</td><td>${num4(r.qty)}</td><td>${fmt(r.cost / r.qty, 4)}</td><td>${fmt(r.cost, 2)}</td></tr>`).join("")}</tbody></table></div>
+      ${errors.length ? `<p class="dn"><span aria-hidden="true">!</span> ${errors.length} satır alınmayacak:</p><ul class="sub">${errors.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join("")}${errors.length > 8 ? `<li>… ve ${errors.length - 8} satır daha</li>` : ""}</ul>` : ""}
+      <p class="sub">${state.portfolio.length ? `<b>Değiştir</b>: şu anki ${state.portfolio.length} pozisyonun yerine geçer (yedekten geri yüklerken bunu seç). <b>Üzerine ekle</b>: adetler mevcut pozisyonlara eklenir. ` : ""}Önce mevcut verinin bir kopyası otomatik saklanır.</p>`,
+      state.portfolio.length ? [["ekle", "Üzerine ekle", "btn2"], ["degistir", "Değiştir"]] : [["degistir", "İçe aktar"]]);
+    if (!choice) return;
+    const before = state.portfolio;
+    try {
+      await api("/api/backup/copy", { method: "POST" });
+      state.portfolio = choice === "ekle" ? mergePositions(before, rows) : rows;
+      await saveState();
+      toast(`${rows.length} varlık ${choice === "ekle" ? "eklendi" : "içe aktarıldı"}`);
+    } catch (err) {
+      state.portfolio = before;
+      toast("İçe aktarılamadı, portföy değişmedi: " + err.message, 8000);
     }
-    if (!added) return toast("CSV'de geçerli satır bulunamadı (Örnek: THYAO;100;285,50)");
-    await saveState();
-    toast(`${added} işlem içe aktarıldı`);
-    renderPortfolio();
-    if (typeof renderPerf === "function") renderPerf();
+    renderPortfolio(); renderPerf(); renderPfDividends();
   };
 
-  document.getElementById("pfjsonout").onclick = () => {
-    syncActiveWatchlistBeforeSave();
-    downloadBlob(`bist-terminal-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+  document.getElementById("pfjsonout").onclick = async () => {
+    try { downloadBlob(`bist-terminal-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api("/api/backup"), null, 2), "application/json;charset=utf-8"); }
+    catch (err) { toast("Yedek alınamadı: " + err.message); }
   };
   const jsonInput = document.getElementById("pfjsonfile");
   document.getElementById("pfjsonin").onclick = () => jsonInput.click();
@@ -423,17 +460,61 @@ function mountPortfolioExtras(computedRows) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    const post = (url, data) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!Array.isArray(parsed.watchlist) && !Array.isArray(parsed.portfolio)) throw new Error("Geçersiz yedek dosyası");
-      state = Object.assign({ watchlist: [], portfolio: [], drawings: {}, notes: {}, watchlists: {} }, parsed);
+      let data;
+      try { data = JSON.parse(await file.text()); } catch { throw new Error("dosya geçerli bir JSON değil"); }
+      const c = await post("/api/backup/check", data), row = (l, k) => `<tr><td>${l}</td><td>${c.current[k]}</td><td>${c.backup[k] ?? "değişmez"}</td></tr>`;
+      const ok = await askDialog("Yedeği geri yükle", `<p>Şu anki verinin <b>yerine</b> bu yedek geçecek${c.created ? ` (${esc(c.created)})` : ""}:</p>
+        <table class="t"><thead><tr><th scope="col">Veri</th><th scope="col">Şu an</th><th scope="col">Yedekte</th></tr></thead><tbody>${row("Portföy pozisyonu", "portfolio")}${row("İzlenen hisse", "watchlist")}${row("Alarm", "alerts")}${row("Not", "notes")}</tbody></table>
+        <p class="sub">${c.backup.alerts == null ? "Eski biçimde bir yedek: alarm içermiyor, mevcut alarmların korunur. " : ""}Önce şu anki verinin bir kopyası otomatik saklanır.</p>`, [["yukle", "Geri yükle"]]);
+      if (!ok) return;
+      const r = await post("/api/backup/restore", data);
+      state = await api("/api/state"); // bellekteki durum her zaman diske yazılanla aynı olsun
+      state.drawings = state.drawings || {};
       ensureWatchlists();
-      await saveState();
-      toast("Yedek geri yüklendi");
-      renderPortfolio();
-      if (typeof renderPerf === "function") renderPerf();
-    } catch (err) { toast("Yedek yüklenemedi: " + err.message); }
+      toast(`Yedek geri yüklendi. Önceki verin: ${r.copy}`, 8000);
+      renderPortfolio(); renderPerf(); renderPfDividends(); pollAlertEvents(true);
+    } catch (err) { toast("Yedek yüklenemedi: " + err.message, 8000); }
   };
+}
+
+// Tahmini net temettü geliri: aylık nakit akışı, net verim ve maliyete göre verim (YoC)
+async function renderPfDividends() {
+  const perf = document.querySelector(".pfperf");
+  if (!perf) return;
+  let box = document.getElementById("pfdiv");
+  if (!box) {
+    box = document.createElement("section");
+    box.id = "pfdiv";
+    box.className = "pn pfdiv";
+    box.setAttribute("aria-labelledby", "pfdt");
+    perf.after(box);
+  }
+  const head = `<div class="ph"><h2 class="h2" id="pfdt">TAHMİNİ NET TEMETTÜ</h2><span class="sub">Önümüzdeki 12 ay · bugünkü adetlerle</span></div>`;
+  if (!state.portfolio.some((p) => (p.type || "stock") === "stock")) { box.innerHTML = head + '<div class="empty">Portföye hisse ekleyince temettü tahmini burada görünür</div>'; return; }
+  if (!box.querySelector("table")) box.innerHTML = head + '<div class="empty">Temettü verisi yükleniyor…</div>';
+  const seq = (renderPfDividends.seq = (renderPfDividends.seq || 0) + 1);
+  let d;
+  try { d = await api("/api/portfolio/dividends"); }
+  catch (e) { if (box.isConnected) box.innerHTML = head + `<div class="empty">Temettü tahmini alınamadı: ${esc(e.message)}</div>`; return; }
+  if (!box.isConnected || seq !== renderPfDividends.seq) return;
+  const pc = (v) => (v == null ? "—" : "%" + fmt(v, 2)), mx = Math.max(...d.monthly.map((m) => m.net), 1);
+  const kp = (l, v, n) => `<div class="pfkp"><span class="sub">${l}</span><span class="m pv">${v}</span><span class="sub">${n}</span></div>`;
+  const mon = (m) => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString("tr-TR", { month: "short" }) + " " + m.slice(2, 4);
+  box.innerHTML = head + `<div class="pfpk">${kp("Yıllık net", fmt(d.total, 0) + " ₺", "stopaj sonrası")}${kp("Aylık ortalama", fmt(d.total / 12, 0) + " ₺", "yıllık tutarın 12'de biri")}${kp("Net verim", pc(d.yield), "hisselerin bugünkü değerine göre")}${kp("Net YoC", pc(d.yoc), "hisselerin maliyetine göre")}</div>
+    <div class="pfd-bars">${d.monthly.map((m) => `<div class="pfd-col" title="${mon(m.month)}: ${fmt(m.net, 2)} ₺"><span class="m">${m.net ? fmt(m.net, 0) : ""}</span><i style="height:${m.net ? Math.max(3, (m.net / mx) * 100).toFixed(1) : 0}%"></i><span class="sub">${mon(m.month)}</span></div>`).join("")}</div>
+    <div id="pfdtbl"></div>
+    <p class="sub pfd-n">${d.missing.length ? `<span class="dn"><span aria-hidden="true">!</span> Verisi alınamadı, toplama dahil değil: ${d.missing.map(esc).join(", ")}.</span> ` : ""}İlan edilmiş ödemeler kesindir. Diğerleri, son 12 aydaki ödemelerin aynı tarihlerde tekrarlanacağı varsayımıdır; şirketler farklı ödeyebilir. Geçmiş tutarlar bedelsize göre düzeltilir. Fonlar dahil değildir.</p>`;
+  sortableTable(document.getElementById("pfdtbl"), [
+    { key: "symbol", label: "Hisse", fmt: (v) => `${logoHtml(v)}<span class="sym">${esc(v)}</span>` },
+    { key: "qty", label: "Adet", fmt: (v) => fmt(v, v % 1 ? 2 : 0), dim: true },
+    { key: "net_per_share", label: "Net / hisse", fmt: (v) => fmt(v, 4) + " ₺", dim: true },
+    { key: "net", label: "Yıllık net", fmt: (v) => fmt(v, 2) + " ₺" },
+    { key: "yield", label: "Net verim", fmt: pc },
+    { key: "yoc", label: "Net YoC", fmt: pc },
+    { key: "payments", label: "Ödemeler", left: true, fmt: (v) => v.map((x) => `${esc(dayFmt(x.date))}${x.status === "ilan" ? ' <span class="tag pu">İLAN</span>' : ' <span class="sub">tahmin</span>'}`).join(" · ") || "—" },
+  ], d.rows, { sortKey: "net", onRow: (r) => { current.stockTab = "temettu"; go("hisse", r.symbol); } });
 }
 
 // ============================================================ 5. 2x2 ÇOKLU GRAFİK EKRANI (ÇOKLU)
@@ -540,6 +621,7 @@ function viewMultiChart() {
 // ============================================================ 6. GENEL TEMETTÜ VE SERMAYE ARTIRIMI TAKVİMİ
 async function viewCorporateCalendar(hostEl) {
   const idx = current.corpCalIdx || "XU100";
+  const seq = (viewCorporateCalendar.seq = (viewCorporateCalendar.seq || 0) + 1);
   hostEl.innerHTML = `<div class="pn cal-f" style="margin-top:12px">
       <span class="sub">Evren</span>
       <div class="seg" role="group" aria-label="Endeks" id="ccidx">${segHtml([["XU030", "BIST 30"], ["XU050", "BIST 50"], ["XU100", "BIST 100"]], idx)}</div>
@@ -550,7 +632,7 @@ async function viewCorporateCalendar(hostEl) {
     <div class="cc-grid">
       <section class="pn" aria-labelledby="ccdt">
         <div class="ph"><h2 class="h2" id="ccdt">NAKİT TEMETTÜ TAKVİMİ</h2><span class="sub" id="ccds"></span></div>
-        <div id="ccdiv"><div class="empty">Temettü takvimi taranıyor… (ilk açılışta 10–25 saniye sürebilir)</div></div>
+        <div id="ccdiv"><div class="empty">Temettü takvimi taranıyor… </div></div>
       </section>
       <div class="cc-side">
         <section class="pn" aria-labelledby="ccst">
@@ -566,20 +648,34 @@ async function viewCorporateCalendar(hostEl) {
 
   segBind(document.getElementById("ccidx"), (k) => { current.corpCalIdx = k; viewCorporateCalendar(hostEl); });
 
-  let data;
-  try { data = await api("/api/corporate-calendar?index=" + idx); }
-  catch (e) {
-    if (document.getElementById("ccdiv")) document.getElementById("ccdiv").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
-    return;
+  // Sunucu hazır olan hisseleri hemen döndürür; kalan varsa aynı sayfada tamamlanana kadar yeniden sorulur
+  const alive = () => seq === viewCorporateCalendar.seq && !!document.getElementById("ccdiv");
+  for (let first = true; ; first = false) {
+    let data;
+    try { data = await api("/api/corporate-calendar?index=" + idx); }
+    catch (e) {
+      if (alive()) { if (first) document.getElementById("ccdiv").innerHTML = `<div class="empty">${esc(e.message)}</div>`; else document.getElementById("ccds").textContent += " · kalanlar alınamadı"; }
+      return;
+    }
+    if (!alive()) return;
+    drawCorporateCalendar(data);
+    if (!data.pending) return;
+    await new Promise((r) => setTimeout(r, 1500));
+    if (!alive()) return;
   }
-  if (!document.getElementById("ccdiv")) return;
+}
 
+function drawCorporateCalendar(data) {
   const divs = data.dividends || [];
   const upCnt = divs.filter((x) => x.upcoming).length;
-  document.getElementById("ccds").textContent = upCnt ? `${upCnt} yaklaşan ödeme` : `son ödemeler`;
+  document.getElementById("ccds").textContent = [
+    upCnt ? `${upCnt} yaklaşan ödeme` : "son ödemeler",
+    data.pending ? `${data.done}/${data.total} hisse tarandı…` : `${data.done}/${data.total} hisse`,
+    data.failed && data.failed.length ? `alınamayan: ${data.failed.join(", ")}` : "",
+  ].filter(Boolean).join(" · ");
 
   sortableTable(document.getElementById("ccdiv"), [
-    { key: "symbol", label: "Hisse", fmt: (v, r) => `<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
+    { key: "symbol", label: "Hisse", fmt: (v, r) => `${logoHtml(v)}<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
     { key: "date", label: "Tarih", fmt: (v, r) => `${esc(dayFmt(v))}${r.upcoming ? ' <span class="tag pu">YAKLAŞAN</span>' : ""}` },
     { key: "net_amount", label: "Net / hisse", fmt: (v) => fmt(v, 4) + " ₺" },
     { key: "amount", label: "Brüt / hisse", fmt: (v) => fmt(v, 4) + " ₺", dim: true },
@@ -591,7 +687,7 @@ async function viewCorporateCalendar(hostEl) {
 
   const splits = data.splits || [];
   sortableTable(document.getElementById("ccsplit"), [
-    { key: "symbol", label: "Hisse", fmt: (v) => `<span class="sym">${esc(v)}</span>` },
+    { key: "symbol", label: "Hisse", fmt: (v) => `${logoHtml(v)}<span class="sym">${esc(v)}</span>` },
     { key: "date", label: "Tarih", fmt: (v, r) => `${esc(dayFmt(v))}${r.upcoming ? ' <span class="tag pu">YAKLAŞAN</span>' : ""}` },
     { key: "bonus_cap", label: "Tür / Oran", left: true, fmt: (_, r) => [
       r.bonus_cap ? `<span class="tag acc">Bedelsiz %${fmt(r.bonus_cap, 0)}</span>` : "",
@@ -604,7 +700,7 @@ async function viewCorporateCalendar(hostEl) {
   });
 
   sortableTable(document.getElementById("ccyield"), [
-    { key: "symbol", label: "Hisse", fmt: (v, r) => `<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
+    { key: "symbol", label: "Hisse", fmt: (v, r) => `${logoHtml(v)}<span class="sym">${esc(v)}</span><span class="nm">${esc(shortName(r.name))}</span>` },
     { key: "price", label: "Son", fmt: (v) => fmt(v) },
     { key: "div_yield", label: "Temettü verimi", fmt: (v) => "%" + fmt(v, 2), color: true },
     { key: "pe", label: "F/K", fmt: (v) => (v && v > 0 ? fmt(v) : "—"), dim: true },

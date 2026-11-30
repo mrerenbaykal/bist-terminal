@@ -5,7 +5,7 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 sys.path.insert(0, ROOT)
@@ -19,7 +19,10 @@ for pkg in ("borsapy", "yfinance", "curl_cffi", "certifi", "tzdata"):
     datas += d
     binaries += b
     hidden += h
-hidden += collect_submodules("uvicorn")
+hidden += collect_submodules("uvicorn") + collect_submodules("anthropic")
+# keyring, parola kasası eklentisini paket bilgisinden bulur; bilgi de pakete girmeli
+hidden += collect_submodules("keyring.backends")
+datas += copy_metadata("keyring")
 
 a = Analysis(
     [os.path.join(ROOT, "app.py")],

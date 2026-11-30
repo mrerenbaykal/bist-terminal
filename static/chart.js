@@ -6,7 +6,7 @@
   let C = {};
   function readColors() {
     C = {
-      up: renk("up"), down: renk("down"), accent: renk("accent"), blue: renk("blue"), orange: renk("orange"), gray: renk("gray"),
+      up: renk("up"), down: renk("down"), accent: renk("accent"), blue: renk("blue"), orange: renk("orange"), gold: renk("gold"), gray: renk("gray"),
       text: renk("text"), text3: renk("text3"), line: renk("line"), line2: renk("line2"), grid: renk("grid"), panel: renk("panel"),
       upVol: renkA("up", 0.35), downVol: renkA("down", 0.35), blueTop: renkA("blue", 0.22), blueBot: renkA("blue", 0),
     };
@@ -314,7 +314,7 @@
             for (const lvl of FIBO_LEVELS) {
               const val = d.p2 + (d.p1 - d.p2) * lvl;
               const isGold = lvl === 0.5 || lvl === 0.618;
-              const col = isGold ? C.accent : lvl === 0 || lvl === 1 ? C.gray : C.blue;
+              const col = isGold ? C.gold : lvl === 0 || lvl === 1 ? C.gray : C.blue;
               const lbl = (lvl * 100).toFixed(1).replace(".0", "") + "%";
               const s = chart.addSeries(LWC.LineSeries, { color: col, lineWidth: isGold ? 1.5 : 1, lineStyle: lvl === 0 || lvl === 1 ? 0 : 2, priceLineVisible: false, lastValueVisible: true, title: lbl, crosshairMarkerVisible: false });
               s.setData([{ time: tMin, value: val }, { time: tMax, value: val }]);
@@ -343,7 +343,7 @@
         spanTxt = `${days} gün`;
       }
       const diff = b.price - a.price, pChg = a.price ? (b.price / a.price - 1) * 100 : 0;
-      return `Ölçüm: ${sgn(diff)} ₺ (${pct(pChg)}) · ${nBars != null ? nBars + " çubuk · " : ""}${spanTxt} · Esc temizle`;
+      return `Ölçüm: ${sgn(diff)} ${kind === "index" ? "puan" : "₺"} (${pct(pChg)}) · ${nBars != null ? nBars + " çubuk · " : ""}${spanTxt} · Esc temizle`;
     }
 
     function onClick(param) {

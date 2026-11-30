@@ -89,7 +89,7 @@ def main() -> None:
     api.window = webview.create_window(
         "BIST Terminal", url, js_api=api,
         width=1440, height=900, min_size=(1024, 680),
-        background_color="#0F1114", text_select=True, zoomable=True,
+        background_color="#0A1122", text_select=True, zoomable=True,
     )
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # KAP bağlantıları tarayıcıda açılır

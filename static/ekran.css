@@ -1,0 +1,59 @@
+/* Bayrak ve önem */
+.flag { width: 21px; height: 14px; flex: 0 0 auto; border-radius: 2px; box-shadow: 0 0 0 1px var(--line2); vertical-align: -2px; }
+.ctry { display: inline-flex; align-items: center; gap: 8px; font: 12px var(--font-ui); color: var(--text2); white-space: nowrap; }
+.cal-f .chip { display: inline-flex; align-items: center; gap: 6px; }
+.impt { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 11px var(--font-ui); white-space: nowrap; }
+.impt.i1 { background: var(--panel2); color: var(--text2); }
+.impt.i2 { background: var(--goldBg); color: var(--gold); }
+.impt.i3 { background: var(--downBg); color: var(--down); }
+
+/* Şirket logosu: altta baş harfler, üstte logo */
+.clogo { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 8px; flex: 0 0 auto; overflow: hidden; border-radius: 50%; background: var(--accentBg); color: var(--accentText); font: 700 9px var(--font-num); vertical-align: middle; }
+.clogo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.clogo.big { width: 46px; height: 46px; margin: 0 -14px 0 0; font-size: 16px; }
+.mvs { display: flex; align-items: center; min-width: 0; }
+
+/* Fiyat parlaması: artışta yeşil, düşüşte kırmızı */
+@keyframes fl-up { 0%, 25% { background-color: color-mix(in srgb, var(--up) 45%, transparent); box-shadow: 0 0 14px 1px var(--up); } }
+@keyframes fl-dn { 0%, 25% { background-color: color-mix(in srgb, var(--down) 45%, transparent); box-shadow: 0 0 14px 1px var(--down); } }
+.fl-up { animation: fl-up 1.8s ease-out; border-radius: 4px; }
+.fl-dn { animation: fl-dn 1.8s ease-out; border-radius: 4px; }
+/* Isı haritasında kutular zaten renkli: rengi değiştirmek yerine içten parlak çerçeve */
+@keyframes hm-up { 0%, 30% { box-shadow: inset 0 0 0 3px #4DFF9A, inset 0 0 26px 4px #4DFF9A; } }
+@keyframes hm-dn { 0%, 30% { box-shadow: inset 0 0 0 3px #FF5A52, inset 0 0 26px 4px #FF5A52; } }
+.hmbox.fl-up { animation-name: hm-up; border-radius: 0; }
+.hmbox.fl-dn { animation-name: hm-dn; border-radius: 0; }
+/* Hareketi azaltmayı seçenlerde parlama yerine kısa süre sabit çerçeve */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fl-still-up { 0%, 100% { outline: 2px solid var(--up); outline-offset: -2px; } }
+  @keyframes fl-still-dn { 0%, 100% { outline: 2px solid var(--down); outline-offset: -2px; } }
+  .fl-up, .hmbox.fl-up { animation: fl-still-up 1.8s steps(1); }
+  .fl-dn, .hmbox.fl-dn { animation: fl-still-dn 1.8s steps(1); }
+}
+
+/* Ana ekran panelleri */
+.hpbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 2px 10px; }
+.hpbar button { height: 30px; padding: 0 12px; }
+.hpt { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.hpt:hover { text-decoration: underline; }
+.hpe { display: flex; flex-wrap: wrap; gap: 6px; }
+.hpe button { height: 28px; padding: 0 10px; }
+.hpe button:disabled { opacity: .4; cursor: default; }
+.dlg .lb { display: flex; margin-top: 12px; }
+.dlg .lb[hidden] { display: none; }
+.dlg .in { width: 100%; font-family: var(--font-ui); }
+.dlg #ppm { min-height: 18px; margin-top: 8px; }
+
+/* AI yorumu */
+.ai { max-width: 860px; padding: 16px; font-size: 13.5px; line-height: 1.6; }
+.ai-f { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-f .in { flex: 1 1 300px; font-family: var(--font-ui); }
+.ai-f button { height: 34px; padding: 0 16px; }
+.ai-st { min-height: 20px; margin: 10px 0; }
+.ai-o h3 { margin: 18px 0 6px; }
+.ai-o p { margin: 0 0 10px; }
+.ai-o ul, .ai ol { margin: 0 0 10px; padding-left: 20px; }
+.ai-o li { margin-bottom: 5px; }
+.ai-n { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.6; }
+.ai a { color: var(--link); }
+.lnkb { padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }

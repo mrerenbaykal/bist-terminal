@@ -18,8 +18,8 @@
 .rat-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
 .rat-col span { font: 10px var(--font-num); color: var(--text2); white-space: nowrap; }
 .rat-col i { width: 58%; max-width: 34px; min-height: 3px; border-radius: 3px 3px 0 0; }
-.rat-x { display: flex; gap: 6px; }
-.rat-x span { flex: 1 1 0; text-align: center; font: 10px var(--font-num); color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rat-x { display: flex; gap: 0; }
+.rat-x span { flex: 1 1 0; text-align: center; min-width: 0; font: 9px/1.2 var(--font-num); color: var(--text3); white-space: pre-line; }
 
 /* ---------- Sektör rakipleri (Peers) ---------- */
 .peer-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
@@ -56,3 +56,21 @@
 .cc-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; align-items: start; }
 @media (max-width: 1024px) { .cc-grid { grid-template-columns: 1fr; } }
 .cc-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Onay penceresi */
+.dlg-bg { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.dlg { width: min(560px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; padding: 16px; gap: 12px; border-color: var(--line2); }
+.dlg-b { overflow: auto; font-size: 13px; line-height: 1.5; }
+.dlg-b p { margin: 0 0 10px; }
+.dlg-b ul { margin: 0 0 10px; padding-left: 18px; }
+.dlg-t { max-height: 260px; overflow: auto; margin-bottom: 10px; }
+.dlg-f { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dlg-f button { height: 34px; padding: 0 14px; }
+
+/* Tahmini net temettü */
+.pfdiv { margin-top: 12px; }
+.pfd-bars { display: flex; gap: 6px; height: 150px; padding: 14px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.pfd-col { flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 11px; min-height: 0; }
+.pfd-col i { width: 60%; max-width: 34px; background: var(--blue); border-radius: 2px 2px 0 0; flex: 0 1 auto; }
+.pfd-col .sub { white-space: nowrap; }
+.pfd-n { margin: 0; padding: 10px 14px; line-height: 1.5; }

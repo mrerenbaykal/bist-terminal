@@ -373,7 +373,7 @@ def bulk_quotes(symbols: list[str]) -> dict[str, dict[str, Any]]:
                     res[q["symbol"]] = q
         return res
 
-    return cached("bulk:" + ",".join(symbols), 150, load)
+    return cached("bulk:" + ",".join(symbols), 55, load)  # Piyasa ekranı dakikada bir yenilenir
 
 
 # --------------------------------------------------------------------------

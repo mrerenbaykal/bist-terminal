@@ -7,6 +7,7 @@ Veri kaynakları için core.py dosyasının başındaki listeye bakın.
 """
 
 import core  # noqa: F401  (sertifika ayarı her şeyden önce yapılsın)
+import hashlib
 import json
 import numbers
 import os
@@ -14,20 +15,25 @@ import platform
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import borsapy as bp
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from core import (
     ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_map, company_name,
@@ -36,6 +42,10 @@ from core import (
     ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
 )
 
+import logolar
+import mali
+import temettu
+import yapay_zeka
 from paths import APP_VERSION, DATA_DIR, STATIC_DIR, UPDATE_REPO
 
 STATE_FILE = DATA_DIR / "veriler.json"
@@ -45,6 +55,7 @@ DEFAULT_STATE = {
     "watchlist": ["THYAO", "ASELS", "GARAN", "BIMAS", "EREGL", "TUPRS"],
     "watchlists": {},
     "active_watchlist": "Ana Liste",
+    "home_panels": [{"kind": "index", "symbol": "XU100", "period": "3mo"}, {"kind": "fx", "symbol": "USD", "period": "1y"}],
     "portfolio": [],
     "drawings": {},
     "notes": {},
@@ -60,8 +71,31 @@ async def lifespan(_app):
     yield
 
 
+class SameOriginMiddleware:
+    """Veri değiştiren istekleri yalnızca uygulamanın kendi sayfasından kabul eder. Yoksa tarayıcıda açık başka bir
+    site 127.0.0.1'e istek gönderip veriyi değiştirebilir ya da kullanıcının API anahtarıyla AI yorumu başlatabilir."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            headers = dict(scope["headers"])
+            origin = headers.get(b"origin")
+            if origin is not None and urllib.parse.urlparse(origin.decode("latin-1")).netloc != headers.get(b"host", b"").decode("latin-1"):
+                return await JSONResponse({"detail": "Bu isteğe izin verilmiyor"}, 403)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(title="BIST Terminal", lifespan=lifespan)
+app.add_middleware(SameOriginMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc: RequestValidationError):
+    """Hata yanıtında yalnızca sorunlu alan yazar; girilen değer (ör. API anahtarı) geri gönderilmez."""
+    return JSONResponse({"detail": [{"loc": list(e["loc"]), "type": e["type"]} for e in exc.errors()]}, 422)
 
 
 def records(df: Any, limit: int | None = None) -> list[dict[str, Any]]:
@@ -197,6 +231,110 @@ def update_check():
             "url": url, "page": info["page"], "notes": info["notes"]}
 
 
+@app.get("/api/panel-options")
+def panel_options():
+    """Ana ekran panellerinde seçilebilen endeksler ve kur/emtialar."""
+    first = ["XU100", "XU030", "XU050", "XBANK", "XUSIN", "XUTEK"]
+    idx = [s for s in first if s in INDEX_NAMES] + sorted((s for s in INDEX_NAMES if s not in first), key=lambda s: INDEX_NAMES[s])
+    return {"index": [{"symbol": s, "name": INDEX_NAMES[s]} for s in idx],
+            "fx": [{"symbol": a[0], "name": a[1]} for a in ASSETS]}
+
+
+@app.get("/api/panel/{kind}/{symbol}")
+def panel_quote(kind: str, symbol: str):
+    """Ana ekran panelinin başlığı: ad, son değer, değişim."""
+    out: dict[str, Any] = {"kind": kind, "symbol": symbol, "unit": ""}
+    if kind == "index" and symbol in INDEX_NAMES:
+        q = index_quote(symbol)
+        return {**out, "name": INDEX_NAMES[symbol], "last": q.get("last"), "change": q.get("change"), "pct": q.get("pct")}
+    if kind == "fx" and symbol in ASSET_BY_KEY:
+        q = fx_quote(symbol)
+        return {**out, "name": q["name"], "unit": q["unit"], "last": q.get("last"), "change": None, "pct": q.get("pct")}
+    if kind == "stock":
+        name = company_name(symbol)
+        q = stock_quote(symbol)
+        if name or q.get("last") is not None:
+            return {**out, "name": name or symbol, "unit": "₺", "last": q.get("last"), "change": q.get("change"), "pct": q.get("pct")}
+    if kind == "fund" and re.fullmatch(r"[A-Z0-9]{2,6}", symbol):
+        try:
+            i = fund_info(symbol)
+        except Exception as e:
+            note_error("TEFAS fon bilgisi", e)
+            raise HTTPException(404, f"{symbol} fonu bulunamadı ya da TEFAS'a ulaşılamadı")
+        return {**out, "name": i.get("name") or symbol, "unit": "₺", "last": num(i.get("price")), "change": None, "pct": num(i.get("daily_return"))}
+    raise HTTPException(404, f"{symbol} bulunamadı")
+
+
+@app.get("/api/logo/{symbol}")
+def logo(symbol: str):
+    # SVG dış kaynaktan gelir: doğrudan açılsa bile betik çalıştıramasın, başka dosya yükleyemesin
+    safe_headers = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "X-Content-Type-Options": "nosniff"}
+    try:
+        svg = logolar.logo_svg(symbol.upper())
+    except Exception as e:
+        note_error("Şirket logosu", e)
+        return Response(status_code=503, headers={"Cache-Control": "no-store"})
+    if svg is None:
+        return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
+    return Response(svg, media_type="image/svg+xml", headers={**safe_headers, "Cache-Control": "max-age=604800"})
+
+
+# ==========================================================================
+# Yapay zekâ ile hisse yorumu (ayrıntı: yapay_zeka.py)
+# ==========================================================================
+class AiKey(BaseModel):
+    key: SecretStr = Field(min_length=20, max_length=300)  # SecretStr: hata mesajında ve günlükte görünmez
+
+
+class AiRequest(BaseModel):
+    symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}$")
+    question: str = Field(default="", max_length=500)
+
+
+@app.get("/api/ai/status")
+def ai_status():
+    return {"configured": bool(yapay_zeka.get_key()), "model": yapay_zeka.MODEL_NAME}
+
+
+@app.post("/api/ai/key")
+def ai_save_key(body: AiKey):
+    import anthropic
+
+    key = body.key.get_secret_value().strip()
+    try:
+        yapay_zeka.check_key(key)
+        yapay_zeka.save_key(key)
+    except anthropic.AnthropicError as e:
+        raise HTTPException(400, yapay_zeka.explain_error(e))
+    except yapay_zeka.KeyStoreError as e:
+        raise HTTPException(500, str(e))
+    except (ValueError, UnicodeError):  # anahtara yapışmış geçersiz karakter (başlığa yazılamaz)
+        raise HTTPException(400, "API anahtarı geçersiz karakter içeriyor")
+    return {"ok": True}
+
+
+@app.delete("/api/ai/key")
+def ai_delete_key():
+    try:
+        yapay_zeka.delete_key()
+    except yapay_zeka.KeyStoreError as e:
+        raise HTTPException(500, str(e))
+    return {"configured": bool(yapay_zeka.get_key())}
+
+
+@app.post("/api/ai/analyze")
+def ai_analyze(req: AiRequest):
+    key = yapay_zeka.get_key()
+    if not key:
+        raise HTTPException(400, "Önce API anahtarını ekle")
+
+    async def lines():
+        async for event in yapay_zeka.analyze(req.symbol, req.question.strip(), key, sys.modules[__name__]):
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/ping")
 def ping():
     return {"app": "bist-terminal"}
@@ -299,38 +437,14 @@ def stock(symbol: str):
     return cached(f"s:{symbol}", 300, load)
 
 
-STATEMENTS = {"income": "get_income_stmt", "balance": "get_balance_sheet", "cashflow": "get_cashflow"}
-
-
 @app.get("/api/financials/{symbol}")
 def financials(symbol: str, stmt: str = "income", quarterly: bool = False):
     """Mali tablolar (İş Yatırım, KAP finansal raporlarından). Bankalar UFRS formatındadır."""
-    if stmt not in STATEMENTS:
+    if stmt not in mali.STMT_PREFIX:
         raise HTTPException(400, "Geçersiz tablo")
-    symbol = symbol.upper()
-
-    def load():
-        t = bp.Ticker(symbol)
-        fn = getattr(t, STATEMENTS[stmt])
-        last_err = None
-        for group in (None, "UFRS"):
-            try:
-                df = fn(quarterly=quarterly, financial_group=group, last_n=8 if quarterly else 6)
-                if df is not None and not df.empty:
-                    periods = [str(c) for c in df.columns]
-                    rows = []
-                    for item, vals in df.iterrows():
-                        values = [num(v) for v in vals.tolist()]
-                        if any(v is not None for v in values):
-                            rows.append({"item": str(item), "values": values})
-                    return {"periods": periods, "rows": rows, "group": group or "XI_29"}
-            except Exception as e:
-                last_err = e
-        raise RuntimeError(f"{symbol} mali tablo boş") from last_err
-
-    try:
-        return cached(f"fin:{symbol}:{stmt}:{quarterly}", 6 * 3600, load)
-    except Exception as e:  # hata önbelleğe yazılmaz, sonraki istekte yeniden denenir
+    try:  # hata önbelleğe yazılmaz, sonraki istekte yeniden denenir
+        return mali.statement(mali.raw_statements(symbol.upper(), quarterly), stmt, quarterly)
+    except Exception as e:
         note_error("İş Yatırım mali tablo", e.__cause__ or e)
         return {"periods": [], "rows": [], "error": "Mali tablo alınamadı"}
 
@@ -365,30 +479,11 @@ def analyst(symbol: str):
 
 @app.get("/api/dividends/{symbol}")
 def dividends(symbol: str):
-    symbol = symbol.upper()
-
-    def load():
-        t = bp.Ticker(symbol)
-        out: dict[str, Any] = {"dividends": [], "splits": []}
-        try:
-            for r in records(t.dividends):
-                out["dividends"].append({"date": r.get("Date") or r.get("index"), "amount": num(r.get("Amount")),
-                                         "gross": num(r.get("GrossRate")), "net": num(r.get("NetRate")),
-                                         "total": num(r.get("TotalDividend"))})
-        except Exception as e:
-            note_error("İş Yatırım temettü", e)
-        try:
-            for r in records(t.splits):
-                out["splits"].append({"date": r.get("Date") or r.get("index"), "capital": num(r.get("Capital")),
-                                      "rights": num(r.get("RightsIssue")), "bonus_cap": num(r.get("BonusFromCapital")),
-                                      "bonus_div": num(r.get("BonusFromDividend"))})
-        except Exception as e:
-            note_error("İş Yatırım sermaye artırımı", e)
-        out["dividends"].sort(key=lambda r: str(r["date"]), reverse=True)
-        out["splits"].sort(key=lambda r: str(r["date"]), reverse=True)
-        return out
-
-    return cached(f"div:{symbol}", 12 * 3600, load)
+    try:
+        return temettu.fetch_corporate(symbol.upper())
+    except Exception as e:
+        note_error("İş Yatırım temettü", e.__cause__ or e)
+        return {"dividends": [], "splits": [], "error": "Temettü verisi alınamadı"}
 
 
 @app.get("/api/holders/{symbol}")
@@ -548,7 +643,7 @@ def sectors():
                     r.update({"pct": tot / w, "computed": True, "error": None})
         return res
 
-    return cached("sectors", 150, load)
+    return cached("sectors", 55, load)  # Piyasa ekranı dakikada bir yenilenir
 
 
 # ==========================================================================
@@ -586,6 +681,8 @@ def screener_raw(criterias: list[tuple[str, str, str, str]], sector: str | None 
         for s in safe(prov.get_sectors, []) or []:
             if s.get("name", "").lower() == sector.lower():
                 sec_id = s.get("id")
+        if sec_id is None:  # filtresiz devam edilirse bütün piyasa o sektör sanılır
+            raise RuntimeError(f"sektör bulunamadı: {sector}")
     raw = prov.screen(criterias=criterias, sector=sec_id)
     ids = [c[0] for c in criterias]
     out = []
@@ -600,6 +697,60 @@ def screener_raw(criterias: list[tuple[str, str, str, str]], sector: str | None 
                 vals[cid] = tr_num(r[keys[pos]])
         out.append({"symbol": r.get("symbol"), "name": r.get("name"), "vals": vals})
     return out
+
+
+def isy_column(cid: str) -> dict[str, dict[str, Any]]:
+    """Tek ölçütün değeri, tüm hisseler: {sembol: {"name", "v"}}.
+
+    İş Yatırım taraması yalnızca istenen ölçütlerin HEPSİ dolu olan şirketleri döndürür. Ölçütler tek istekte
+    sorulursa FD/FAVÖK'ü olmayan bankalar ya da temettü vermeyen şirketler listeden düşer (617 -> 54).
+    Bu yüzden her ölçüt ayrı sorulur, sonuçlar sembolle birleştirilir.
+    """
+    def load():
+        lo, hi = WIDE[cid]
+        crits = [("7", "0", "1000000", "False")] + ([] if cid == "7" else [(cid, str(lo), str(hi), "False")])
+        rows = []
+        for attempt in range(3):
+            try:
+                rows = screener_raw(crits)
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(1 + attempt)
+        out = {r["symbol"]: {"name": r.get("name"), "v": r["vals"].get(cid)} for r in rows if r.get("symbol")}
+        if not out:
+            raise RuntimeError("tarama boş döndü")
+        return out
+
+    return cached(f"isycol:{cid}", 3 * 3600, load, persist=True)
+
+
+_isy_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="isy")  # kaynağı istek yağmuruna tutmamak için az işçi
+
+
+def isy_table(cids: list[str]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Ölçütleri sembolle birleştirir: ({sembol: {"name", "vals": {ölçüt: değer}}}, alınamayan ölçütler).
+    Fiyat alınamazsa hata verir; diğer ölçütlerden biri alınamazsa o sütun boş kalır."""
+    base = isy_column("7")
+    out = {sym: {"name": r["name"], "vals": {"7": r["v"]}} for sym, r in base.items()}
+    rest = [c for c in dict.fromkeys(cids) if c != "7"]
+    jobs = [(c, _isy_pool.submit(isy_column, c)) for c in rest]
+    failed = []
+    for cid, job in jobs:
+        try:
+            for sym, r in job.result().items():
+                if sym in out:
+                    out[sym]["vals"][cid] = r["v"]
+        except Exception as e:
+            note_error("İş Yatırım tarama", e)
+            failed.append(cid)
+    return out, failed
+
+
+def isy_sector_symbols(sector: str) -> set[str]:
+    rows = cached(f"isysec:{sector}", 12 * 3600, lambda: screener_raw([("7", "0", "1000000", "False")], sector))
+    return {r["symbol"] for r in rows}
 
 
 class ScreenRequest(BaseModel):
@@ -622,19 +773,14 @@ def screener(req: ScreenRequest):
             active[f["key"]] = f
     display = ["price", "market_cap", "pe", "pb", "dividend_yield", "ret_1m", "ret_1y"]
     keys = list(dict.fromkeys(list(active) + display))
-    crits = []
-    for k in keys:
-        cid = FIELD_BY_KEY[k][1]
-        lo, hi = WIDE[cid]
-        if k in active:
-            mn = tr_num(active[k].get("min"))
-            mx = tr_num(active[k].get("max"))
-            crits.append((cid, str(mn if mn is not None else lo), str(mx if mx is not None else hi), "True"))
-        else:
-            crits.append((cid, str(lo), str(hi), "False"))
-    key = json.dumps([crits, req.sector], sort_keys=True)
     try:
-        rows = cached("scr:" + key, 900, lambda: screener_raw(crits, req.sector))
+        table, failed = isy_table([FIELD_BY_KEY[k][1] for k in keys])
+        if any(FIELD_BY_KEY[k][1] in failed for k in active):  # filtre ölçütü yoksa sonuç yanıltıcı olur
+            raise RuntimeError("filtre ölçütü alınamadı")
+        rows = [{"symbol": sym, **r} for sym, r in table.items()]
+        if req.sector:
+            in_sector = isy_sector_symbols(req.sector)
+            rows = [r for r in rows if r["symbol"] in in_sector]
     except Exception as e:
         note_error("İş Yatırım tarama", e)
         raise HTTPException(502, "Tarama servisine ulaşılamadı (İş Yatırım)")
@@ -642,7 +788,6 @@ def screener(req: ScreenRequest):
         members = {m["symbol"] for m in members_or_fallback(req.index)[0]}
         if members:
             rows = [r for r in rows if r["symbol"] in members]
-    # Sunucu filtrelemesinin yanında kendimiz de kontrol ediyoruz
     def ok(r):
         for k, f in active.items():
             v = r["vals"].get(FIELD_BY_KEY[k][1])
@@ -1201,7 +1346,18 @@ def macro():
 _state_lock = threading.Lock()
 
 
+class HomePanel(BaseModel):
+    kind: Literal["index", "fx", "fund", "stock"]
+    symbol: str = Field(min_length=1, max_length=20)
+    period: Literal["1mo", "3mo", "6mo", "1y"] = "3mo"
+
+
+def default_panels() -> list[HomePanel]:
+    return [HomePanel(**p) for p in DEFAULT_STATE["home_panels"]]
+
+
 class State(BaseModel):
+    home_panels: list[HomePanel] = Field(default_factory=default_panels, max_length=6)
     watchlist: list[str]
     watchlists: dict[str, list[str]] = {}
     active_watchlist: str = "Ana Liste"
@@ -1289,13 +1445,11 @@ def portfolio_history(period: str = "1y"):
             note_error("Portföy geçmişi", e)
             return {}
 
-    def divs(p):  # son 12 ayda hisse başı brüt temettü x bugünkü adet
+    def divs(p):  # son 12 ayda hisse başı brüt temettü (bedelsize göre düzeltilmiş) x bugünkü adet
         if (p.get("type") or "stock") == "fund":
             return None
-        cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - 365 * 86400))
-        rows = (safe(lambda: dividends(p["symbol"].upper()), {}) or {}).get("dividends", [])
-        per_share = sum(r["amount"] or 0 for r in rows if str(r.get("date") or "")[:10] >= cutoff)
-        return per_share * num(p["qty"])
+        rows = safe(lambda: temettu.fetch_corporate(p["symbol"].upper())["dividends"])
+        return temettu.trailing_gross(rows, date.today()) * num(p["qty"]) if rows is not None else None
 
     h_jobs = [pool.submit(hist, p) for p in pf]
     d_jobs = [pool.submit(divs, p) for p in pf]
@@ -1342,12 +1496,177 @@ def portfolio_history(period: str = "1y"):
                          "weight": q * s1 / value[-1] * 100 if s1 and value[-1] else None})
     div_vals = [j.result() for j in d_jobs]
     div_total = sum(v for v in div_vals if v)
-    total_cost = sum(num(p.get("cost")) or 0 for p in pf)
     return {"days": days, "series": series, "value_start": value[0], "value_end": value[-1],
             "usd_values": usd_values, "gold_values": gold_values, "holdings": holdings,
             "missing": missing, "dividends": {"total": div_total, "yield": div_total / value[-1] * 100 if value[-1] else None,
-                                              "yoc": div_total / total_cost * 100 if total_cost > 0 else None,
                                               "by": {p["symbol"]: v for p, v in zip(pf, div_vals) if v}}}
+
+
+@app.get("/api/portfolio/dividends")
+def portfolio_dividends():
+    """Önümüzdeki 12 ayın tahmini NET temettüsü: aylık nakit akışı, net verim ve maliyete göre verim (YoC)."""
+    today = date.today()
+    pf = [p for p in get_state().get("portfolio") or []
+          if p.get("symbol") and num(p.get("qty")) and (p.get("type") or "stock") == "stock"]
+
+    def one(p):
+        sym = p["symbol"].upper()
+        try:
+            return p, temettu.project_next_year(temettu.fetch_corporate(sym)["dividends"], today), stock_quote(sym).get("last")
+        except Exception as e:
+            note_error("Portföy temettü", e)
+            return p, None, None
+
+    months = [f"{today.year + (today.month - 1 + i) // 12}-{(today.month - 1 + i) % 12 + 1:02d}" for i in range(13)]
+    monthly = {m: 0.0 for m in months}
+    rows, missing, cost_sum, value_sum = [], [], 0.0, 0.0
+    for p, pays, last in pool.map(one, pf):
+        if pays is None:
+            missing.append(p["symbol"])
+            continue
+        qty, cost = num(p["qty"]), num(p.get("cost")) or 0.0
+        items = [{"date": x["date"], "net": x["net"] * qty, "status": x["status"]} for x in pays]
+        for x in items:
+            if x["date"][:7] in monthly:
+                monthly[x["date"][:7]] += x["net"]
+        net = sum(x["net"] for x in items)
+        cost_sum += cost
+        value_sum += last * qty if last else 0.0
+        rows.append({"symbol": p["symbol"], "qty": qty, "net_per_share": sum(x["net"] for x in pays), "net": net,
+                     "yield": net / (last * qty) * 100 if last else None, "yoc": net / cost * 100 if cost > 0 else None,
+                     "payments": items})
+    total = sum(r["net"] for r in rows)
+    priced = all(r["yield"] is not None for r in rows)
+    return {"total": total, "yield": total / value_sum * 100 if value_sum and priced else None,
+            "yoc": total / cost_sum * 100 if cost_sum > 0 else None,  # yalnızca hisselerin maliyeti (fonlar hariç)
+            "monthly": [{"month": m, "net": v} for m, v in monthly.items()], "rows": rows, "missing": missing}
+
+
+# ==========================================================================
+# Yedek: izleme listeleri, portföy, çizimler, notlar VE alarmlar
+# ==========================================================================
+BACKUP_FORMAT = "bist-terminal-yedek"
+BACKUP_DIR = DATA_DIR / "yedekler"
+
+
+class BackupPosition(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    qty: float = Field(gt=0, allow_inf_nan=False)
+    cost: float = Field(ge=0, allow_inf_nan=False)
+    type: Literal["stock", "fund"] = "stock"
+
+
+class BackupState(BaseModel):
+    """Geri yüklenecek durum. watchlist ve portfolio zorunlu: eksik dosya mevcut veriyi silmesin."""
+    home_panels: list[HomePanel] = Field(default_factory=default_panels, max_length=6)
+    watchlist: list[str]
+    watchlists: dict[str, list[str]] = {}
+    active_watchlist: str = "Ana Liste"
+    portfolio: list[BackupPosition]
+    drawings: dict[str, list[dict[str, Any]]] = {}
+    notes: dict[str, str] = {}
+
+
+class BackupAlert(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str
+    symbol: str
+    kind: Literal["stock", "index", "fx"] = "stock"
+    cond: Literal["above", "below", "move"]
+    value: float = Field(allow_inf_nan=False)
+    active: bool = True
+
+
+class BackupEvent(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str
+    time: float
+    text: str
+
+
+class BackupKap(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    enabled: bool = True
+    seen: dict[str, list[str]] = {}
+    items: list[dict[str, Any]] = []
+
+
+class BackupAlerts(BaseModel):
+    alerts: list[BackupAlert]
+    events: list[BackupEvent] = []
+    kap: BackupKap | None = None
+
+
+def build_backup() -> dict[str, Any]:
+    state = get_state()
+    with _alert_lock:
+        alerts = load_alerts()
+    return {"format": BACKUP_FORMAT, "version": 2, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "app": APP_VERSION, "state": state, "alerts": alerts}
+
+
+def save_safety_copy() -> str:
+    """Toplu değişiklikten önce mevcut verinin kopyası (veri klasörü/yedekler, son 20 kopya saklanır)."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    path = BACKUP_DIR / f"onceki-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}.json"
+    write_json(path, build_backup())
+    for old in sorted(BACKUP_DIR.glob("onceki-*.json"))[:-20]:
+        old.unlink(missing_ok=True)
+    return path.name
+
+
+def parse_backup(data: Any) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Yedeği baştan sona doğrular; hiçbir şey yazmaz. Eski biçimde (yalnızca durum) alarmlar None döner."""
+    if not isinstance(data, dict):
+        raise HTTPException(400, "Bu bir BIST Terminal yedeği değil")
+    wrapped = data.get("format") == BACKUP_FORMAT
+    try:
+        state = BackupState.model_validate(data.get("state") if wrapped else data)
+        alerts = BackupAlerts.model_validate(data["alerts"]) if wrapped and data.get("alerts") is not None else None
+    except ValidationError as e:
+        where = ".".join(str(x) for x in e.errors()[0]["loc"]) or "dosya"
+        raise HTTPException(400, f"Yedek dosyası eksik ya da bozuk ({where}). Hiçbir şey değiştirilmedi.")
+    return state.model_dump(), alerts.model_dump(exclude_none=True) if alerts else None
+
+
+@app.get("/api/backup")
+def get_backup():
+    return build_backup()
+
+
+@app.post("/api/backup/copy")
+def backup_copy():
+    return {"file": save_safety_copy()}
+
+
+@app.post("/api/backup/check")
+def check_backup(data: Any = Body(...)):
+    """Yüklemeden önce yedeğin özeti (onay penceresi için)."""
+    state, alerts = parse_backup(data)
+    with _alert_lock:
+        now_alerts = len(load_alerts()["alerts"])
+    cur = get_state()
+    count = lambda st: {"portfolio": len(st["portfolio"]), "notes": len(st.get("notes") or {}),  # noqa: E731
+                        "watchlist": len({x for wl in [st["watchlist"], *(st.get("watchlists") or {}).values()] for x in wl})}
+    return {"created": data.get("created"), "backup": {**count(state), "alerts": len(alerts["alerts"]) if alerts else None},
+            "current": {**count(cur), "alerts": now_alerts}}
+
+
+@app.post("/api/backup/restore")
+def restore_backup(data: Any = Body(...)):
+    state, alerts = parse_backup(data)
+    copy = save_safety_copy()
+    with _alert_lock, _state_lock:
+        before = ALERT_FILE.read_bytes() if ALERT_FILE.exists() else None
+        if alerts is not None:
+            save_alerts(alerts)
+        try:
+            write_json(STATE_FILE, state)
+        except Exception:  # ikisi birlikte değişsin: durum yazılamazsa alarmları da geri al
+            if alerts is not None:
+                ALERT_FILE.write_bytes(before) if before is not None else ALERT_FILE.unlink(missing_ok=True)
+            raise
+    return {"ok": True, "copy": copy}
 
 
 @app.post("/api/refresh")
@@ -1401,19 +1720,40 @@ def diagnose():
 
 import ekler  # noqa: E402
 
-ekler.register(app)
+ekler.register(app, sys.modules[__name__])  # modül adı verilir: "python server.py" ile server ikinci kez yüklenmesin
 
 
 @app.get("/")
 def home():
-    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    """Ana sayfa. Dosya adreslerine içerik değişince değişen bir sürüm eklenir (/static/x.js?v=...):
+    uygulama güncellenince pencere, önbelleğindeki eski ekran kodunu çalıştırmasın."""
+    h = hashlib.sha1()
+    for f in sorted(STATIC_DIR.glob("*.*")):
+        h.update(f"{f.name}:{f.stat().st_size}:{f.stat().st_mtime_ns}".encode())
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = re.sub(r'((?:src|href)="/static/[^"?]+)"', rf'\1?v={h.hexdigest()[:10]}"', html)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+class FreshStaticFiles(StaticFiles):
+    """Tarayıcı dosyayı saklasa da her açılışta değişip değişmediğini sorar (değişmediyse 304)."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", FreshStaticFiles(directory=STATIC_DIR), name="static")
 
 
 def port_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if os.name != "nt":
+            # Uygulama kapatılıp hemen açılınca port kısa süre TIME_WAIT'te kalır; bunu "dolu" sayma. Yoksa port
+            # değişir ve porta bağlı saklanan tema/grafik ayarları kaybolmuş görünür. (Windows'ta bu ayar
+            # dolu portu da boş gösterir, orada kullanılmaz.)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("127.0.0.1", port))
             return True

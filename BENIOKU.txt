@@ -27,20 +27,22 @@ TARAYICIDA AÇMAK (geliştirici yolu, Python gerekir)
   Bu yolda veriler proje klasöründeki veriler.json ve alarmlar.json dosyalarındadır.
 
 SAYFALAR
-  Ana          Sekmeli çoklu izleme listesi, BIST 100 ve USD/TRY grafikleri
-  Piyasa       Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
+  Ana          Sekmeli çoklu izleme listesi ve en fazla 6 panel (endeks, kur/emtia, fon, hisse).
+               "Özelleştir" ile panel ekleyin, değiştirin, taşıyın ya da kaldırın
+  Piyasa       Dakikada bir yenilenir; fiyatı artan yeşil, düşen kırmızı parlar.
+               Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
   Çoklu Grafik 2x2 dörtlü (veya ikili) canlı grafik ekranı, tüm panellerde eşzamanlı dönem seçimi
   Tarama       Temel tarama (F/K, PD/DD, temettü, ROE...), teknik tarama (RSI, SMA 200, MACD...),
                karşılaştırma grafiği
   Portföy      Hisse ve TEFAS fonları, USD / Altın / XU100 / TÜFE reel getiri kıyaslaması,
-               tahmini yıllık temettü geliri, CSV & JSON içe/dışa aktarma
+               12 aylık tahmini net temettü (aylık nakit akışı, net verim, YoC), CSV & JSON içe/dışa aktarma
   Alarmlar     Fiyat ve günlük hareket alarmları (uygulama açıkken dakikada bir kontrol edilir)
   Kur&Emtia    Döviz, altın, gümüş, petrol + devlet tahvili getirileri + VİOP
   Fonlar       TEFAS fon listesi, arama, fon ayrıntısı ve grafiği
   Makro        TCMB faizi, enflasyon, kur grafikleri
   Takvim       Ekonomik takvim + BIST genel temettü ve bedelli/bedelsiz sermaye artırımı takvimi
   Hisse        Grafik (indikatör + Fibonacci + cetvel + çizim) ve sekmeler: Özet, Mali tablolar
-               (₺/$, çeyreklik marj & rasyolar), Sektör rakipleri, Analist, Temettü, Ortaklık, Notlarım
+               (₺/$, çeyreklik marj & rasyolar), Sektör rakipleri, AI yorumu, Analist, Temettü, Ortaklık, Notlarım
 
 EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götürür)
   THYAO                     hisse sayfası
@@ -50,9 +52,17 @@ EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götür�
   ALARM THYAO > 320         alarm (< altına iner, %5 günlük hareket)
   PİYASA · ÇOKLU · TARAMA · TEKNİK · ALARMLAR · FONLAR · TAKVİM · TEMETTÜTAKVİM · KUR · MAKRO
   KARŞILAŞTIR THYAO PGSUS XU100 USD          ÇOKLU THYAO ASELS XU100 XBANK
-  MALİ THYAO · SEKTÖR THYAO · ANALİST THYAO · TEMETTÜ THYAO · ORTAKLIK THYAO · NOT THYAO
+  AI THYAO · MALİ THYAO · SEKTÖR THYAO · ANALİST THYAO · TEMETTÜ THYAO · ORTAKLIK THYAO · NOT THYAO
   LİSTE Temettü             yeni izleme listesine geçer / oluşturur
   YARDIM                    tüm komutlar
+
+YAPAY ZEKÂ YORUMU (isteğe bağlı, ücretli)
+  Hisse sayfasındaki "AI yorumu" sekmesi Claude Opus 5.5 kullanır. Herkes kendi Claude API anahtarını
+  girer (platform.claude.com; Claude aboneliğinden ayrıdır, kullandıkça ücretlendirilir). Yorum yalnızca
+  "Yorumla" düğmesine basınca başlar; sonunda token sayısı ve yaklaşık maliyet yazar.
+  Anahtar işletim sisteminin parola kasasında saklanır, yedek dosyalarına yazılmaz. Anthropic'e yalnızca
+  hissenin verileri ve sorunuz gider; portföy, notlar ve alarmlar gönderilmez.
+  Yorumlar bilgilendirme amaçlıdır, yatırım tavsiyesi değildir; yapay zekâ hata yapabilir.
 
 VERİ KAYNAKLARI (resmi kaynaklar öncelikli; biri çalışmazsa yedeği kullanılır)
   Endeks üyeleri ........ Borsa İstanbul (resmi dosya)  -> yedek: İş Yatırım, piyasa değerine göre
@@ -61,6 +71,7 @@ VERİ KAYNAKLARI (resmi kaynaklar öncelikli; biri çalışmazsa yedeği kullan�
   Fonlar ................ TEFAS / Takasbank (resmi)
   Mali tablolar, oranlar, temettü, ortaklık, tarama, VİOP ... İş Yatırım (KAP raporlarından)
   Fiyatlar, grafikler ... TradingView -> yedek: Yahoo Finance (~15 dk gecikmeli)
+  Şirket logoları ....... TradingView (logosu olmayanlarda baş harfler görünür)
   Kur, altın ............ canlidoviz / doviz.com -> yedek: Yahoo Finance
   Tahvil, ekonomik takvim  doviz.com
   Analist hedef fiyatları  hedeffiyat.com.tr (derleme)  ·  İş Yatırım görüşü
@@ -74,7 +85,19 @@ VERİLER
   alarmlar.json : alarmlar ve tetiklenme geçmişi
   onbellek/     : yavaş değişen verilerin (şirket listesi, endeks üyeleri, fon listesi) kopyası;
                   silinebilir, uygulama yeniden oluşturur.
+  yedekler/     : CSV ya da yedek yüklemeden hemen önce alınan otomatik kopyalar (son 20). Yanlış yüklerseniz
+                  Portföy > "Yedek yükle" ile bu klasördeki onceki-....json dosyasını seçin.
+  Portföy > "Yedek indir" listeleri, portföyü, çizimleri, notları ve alarmları tek dosyaya yazar.
   Klasörü taşırken veya yedeklerken veriler.json ve alarmlar.json dosyalarını alın.
+
+CSV BİÇİMİ
+  Sembol;Adet;BirimMaliyet;Tür      örnek: THYAO;1.000;285,50;stock   ya da   AFA;1000;1,2345;fund
+  Yüklemeden önce okunan sayılar gösterilir; "Değiştir" ya da "Üzerine ekle" seçilir. Okunamayan ya da
+  belirsiz satırlar (ör. fiyatta "1.234") tahmin edilmez, atlanır ve listelenir.
+
+TESTLER (geliştirici için, internet gerekmez)
+  .venv/bin/python -m unittest discover -s tests
+  node --test tests/test_veri.js tests/test_ekran.js
 
 UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
   Mac     : paketleme/derle_mac.sh  ->  dist/BIST Terminal.app ve dist/BIST-Terminal-mac.zip

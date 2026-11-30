@@ -3,3 +3,5 @@ yfinance>=0.2.50
 fastapi>=0.110
 uvicorn>=0.29
 certifi
+anthropic>=2,<3
+keyring>=25
