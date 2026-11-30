@@ -9,6 +9,8 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metada
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, SPECPATH)
+from lisanslar import build_text  # noqa: E402
 from paths import APP_NAME, APP_VERSION  # noqa: E402
 
 datas = [(os.path.join(ROOT, "static"), "static"), (os.path.join(ROOT, "LICENSE"), ".")]
@@ -37,6 +39,12 @@ def is_excluded(name):
 
 hidden = [h for h in hidden if not is_excluded(h)]
 
+os.makedirs(workpath, exist_ok=True)
+licenses = os.path.join(workpath, "LISANSLAR.txt")
+with open(licenses, "w", encoding="utf-8") as f:
+    f.write(build_text(NOT_BUNDLED))
+datas.append((licenses, "."))
+
 a = Analysis(
     [os.path.join(ROOT, "app.py")],
     pathex=[ROOT],
@@ -49,6 +57,9 @@ a = Analysis(
 leaked = sorted({item[0] for toc in (a.pure, a.binaries, a.datas) for item in toc if is_excluded(item[0])})
 if leaked:
     raise SystemExit(f"Derleme durduruldu: dağıtılmaması gereken paket bulundu: {leaked[:10]}")
+missing = {"anthropic", "openai", "keyring", "httpx", "webview"} - {item[0] for item in a.pure}
+if missing:
+    raise SystemExit(f"Derleme durduruldu: gerekli paket eksik: {sorted(missing)}")
 pyz = PYZ(a.pure)
 
 if sys.platform == "darwin":

@@ -48,10 +48,9 @@
 
 ## Bilinen eksikler
 - Dört AI sağlayıcısı da gerçek hesapla (Ollama gerçek modelle) henüz denenmedi.
-- Windows sürümü gerçek bir Windows bilgisayarda henüz denenmedi (exe derleniyor).
+- Windows sürümü gerçek bir kullanıcı bilgisayarında henüz denenmedi (GitHub'ın Windows makinesinde otomatik açılış kontrolü var).
 - v1.0.0'ın GitHub derlemesi AGPL lisanslı PyMuPDF'i ve onnxruntime'ı da kurup paketlemeye almış (137 MB / 56 MB farkının olası
   nedeni). Yeni derlemede ikisi de pakete girmez, girerse derleme durur. v1.1.0'ın GitHub derlemesinde doğrulanmalı.
-- Paketlere kullanılan kütüphanelerin lisans metinlerini içeren bir dosya eklenmeli.
 - İş Yatırım sektör listesi boş dönüyor; Tarama sayfasında sektör filtresi seçeneği çıkmıyor (BIST sektör endeksleri çalışıyor).
 - Enflasyon muhasebesi uygulayan şirketlerde tek çeyrek ve dolar değerleri yaklaşıktır.
 - doviz.com yedek tahvil kaynağı çalışmıyor (asıl kaynak TradingView çalışıyor).

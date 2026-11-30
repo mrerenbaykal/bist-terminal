@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_NAME = "EB Terminal"
 OLD_APP_NAME = "BIST Terminal"  # 1.0.0'daki ad; yalnızca eski verileri bulmak için
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 # Yeni sürümlerin yayınlandığı GitHub deposu ("kullanici/depo"). Boşsa güncelleme kontrolü yapılmaz.
 UPDATE_REPO = os.environ.get("EB_UPDATE_REPO", "mrerenbaykal/eb-terminal")
 FROZEN = bool(getattr(sys, "frozen", False))

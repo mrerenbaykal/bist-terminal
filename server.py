@@ -31,7 +31,7 @@ import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
@@ -48,7 +48,7 @@ import logolar
 import mali
 import temettu
 import yapay_zeka
-from paths import APP_VERSION, DATA_DIR, STATIC_DIR, UPDATE_REPO
+from paths import APP_VERSION, BUNDLE_DIR, DATA_DIR, STATIC_DIR, UPDATE_REPO
 
 STATE_FILE = DATA_DIR / "veriler.json"
 ALERT_FILE = DATA_DIR / "alarmlar.json"
@@ -375,6 +375,16 @@ def ai_analyze(req: AiRequest):
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/lisanslar", response_class=PlainTextResponse)
+def licenses():
+    """Uygulamanın ve pakete giren kütüphanelerin lisansları (LISANSLAR.txt derlerken oluşur)."""
+    own = (BUNDLE_DIR / "LICENSE").read_text("utf-8")
+    third = BUNDLE_DIR / "LISANSLAR.txt"
+    return own + "\n\n" + (third.read_text("utf-8") if third.exists() else
+                           "Kütüphane lisansları indirilen uygulamada yer alır. Kaynak koddan çalışırken: "
+                           "python paketleme/lisanslar.py\n")
 
 
 @app.get("/api/notice")
