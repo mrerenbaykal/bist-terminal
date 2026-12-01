@@ -57,7 +57,10 @@ a = Analysis(
 leaked = sorted({item[0] for toc in (a.pure, a.binaries, a.datas) for item in toc if is_excluded(item[0])})
 if leaked:
     raise SystemExit(f"Derleme durduruldu: dağıtılmaması gereken paket bulundu: {leaked[:10]}")
-missing = {"anthropic", "openai", "keyring", "httpx", "webview"} - {item[0] for item in a.pure}
+required = {"anthropic", "openai", "keyring", "httpx", "webview"}
+if sys.platform == "darwin":
+    required |= {"bildirim", "UserNotifications"}
+missing = required - {item[0] for item in a.pure}
 if missing:
     raise SystemExit(f"Derleme durduruldu: gerekli paket eksik: {sorted(missing)}")
 pyz = PYZ(a.pure)

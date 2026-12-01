@@ -1,6 +1,7 @@
 # Masaüstü uygulaması ve paketleme için (tarayıcı sürümü yalnızca requirements.txt ister)
 -r requirements.txt
 pywebview>=5.0
+pyobjc-framework-UserNotifications; sys_platform == "darwin"
 tzdata
 pyinstaller>=6.10
 pillow

@@ -599,6 +599,28 @@ class NoticeTests(unittest.TestCase):
             t.join(2)
 
 
+class NotificationTests(unittest.TestCase):
+    """Mac uygulamasında bildirim osascript ile gönderilmez; yoksa tıklanınca Betik Düzenleyici açılır."""
+
+    def fire(self, kind: str, symbol: str) -> tuple:
+        alerts = {"alerts": [{"id": "a", "symbol": symbol, "kind": kind, "cond": "above", "value": 1, "active": True}], "events": []}
+        sent = []
+        with mock.patch.object(server, "load_alerts", lambda: alerts), mock.patch.object(server, "save_alerts"), \
+                mock.patch.object(server, "quote_for", lambda *_: {"last": 2.0, "pct": 0.0}), \
+                mock.patch.object(server, "native_notify", lambda *a: sent.append(a)), \
+                mock.patch.object(server.subprocess, "Popen") as popen:
+            self.assertEqual(server.check_alerts(), 1)
+        popen.assert_not_called()
+        self.assertEqual(len(sent), 1)
+        return sent[0]
+
+    def test_stock_alert_opens_stock_page(self) -> None:
+        self.assertEqual(self.fire("stock", "THYAO")[2], "hisse/THYAO")
+
+    def test_other_alerts_open_alerts_page(self) -> None:
+        self.assertEqual(self.fire("fx", "USD")[2], "alarmlar")
+
+
 class MigrationTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

@@ -7,6 +7,7 @@ Geliştirirken:  python app.py
 Paketlemek için: BENIOKU.txt > "UYGULAMA OLARAK PAKETLEMEK"
 """
 
+import json
 import sys
 import threading
 import time
@@ -87,6 +88,30 @@ def start_server() -> tuple[str, uvicorn.Server | None]:
     return f"http://127.0.0.1:{port}", srv
 
 
+def setup_notifications(window) -> None:
+    """Mac bildirimlerini EB Terminal adına gönderir; hata olursa uygulama bildirimsiz açılır."""
+    try:
+        import bildirim
+
+        def on_click(page: str) -> None:
+            window.restore()
+            window.show()
+            if page:
+                # Açılış uyarısı ekrandaysa adres saklanır, sayfa onaydan sonra açılır
+                window.run_js(f"location.hash = {json.dumps(page)}")
+
+        def ask() -> None:
+            server.notice_accepted.wait()
+            bildirim.ask_permission()
+
+        bildirim.setup(on_click)
+        server.native_notify = bildirim.send
+        threading.Thread(target=ask, daemon=True, name="bildirim-izni").start()
+    except Exception as e:
+        server.note_error("Mac bildirimleri", e)
+        server.native_notify = lambda *_: None  # osascript'e dönülmez: tıklayınca Betik Düzenleyici'yi açar
+
+
 def main() -> None:
     url, srv = start_server()
     api = Api()
@@ -95,6 +120,8 @@ def main() -> None:
         width=1440, height=900, min_size=(1024, 680),
         background_color="#0A1122", text_select=True, zoomable=True,
     )
+    if paths.FROZEN and sys.platform == "darwin":
+        setup_notifications(api.window)
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # KAP bağlantıları tarayıcıda açılır
     webview.start(private_mode=False, storage_path=str(paths.DATA_DIR / "pencere"))

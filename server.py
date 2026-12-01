@@ -1009,9 +1009,17 @@ _WIN_TOAST = (
 )
 
 
-def desktop_notify(title: str, text: str) -> None:
-    """Sistem bildirimi. Metin dış kaynaktan (KAP) gelebileceği için komuta gömülmez, argüman olarak verilir."""
+# Paketlenmiş Mac uygulamasında app.py bunu bildirim.send yapar (bkz. bildirim.py)
+native_notify: Any = None
+
+
+def desktop_notify(title: str, text: str, page: str = "alarmlar") -> None:
+    """Sistem bildirimi; page, tıklanınca açılacak sayfadır (yalnızca paketlenmiş Mac uygulamasında).
+    Metin dış kaynaktan (KAP) gelebileceği için komuta gömülmez, argüman olarak verilir."""
     try:
+        if native_notify:
+            native_notify(title, text[:240], page)
+            return
         system = platform.system()
         if system == "Darwin":
             script = 'on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"\nend run'
@@ -1052,7 +1060,8 @@ def check_alerts() -> int:
                     msg = f"{a['symbol']} {a['value']:g} seviyesinin {COND_TEXT[a['cond']]}: {last:,.2f}"
                 ev = {"id": uuid.uuid4().hex[:8], "alert_id": a["id"], "time": time.time(), "text": msg}
                 data["events"] = ([ev] + data.get("events", []))[:50]
-                desktop_notify("EB Terminal alarmı", msg)
+                desktop_notify("EB Terminal alarmı", msg,
+                               f"hisse/{a['symbol']}" if a.get("kind", "stock") == "stock" else "alarmlar")
                 fired += 1
         if fired:
             save_alerts(data)
@@ -1138,7 +1147,7 @@ def check_kap() -> int:
                 text = f"KAP · {sym}: {n['title']}"
                 data["events"] = ([{"id": item["id"], "kind": "kap", "symbol": sym, "url": n["url"],
                                     "time": item["time"], "text": text}] + data.get("events", []))[:50]
-                desktop_notify(f"KAP · {sym}", n["title"])
+                desktop_notify(f"KAP · {sym}", n["title"], f"hisse/{sym}")
                 fired += 1
             seen[sym] = list(dict.fromkeys(keys + seen[sym]))[:50]
         kap["items"] = items[:100]
