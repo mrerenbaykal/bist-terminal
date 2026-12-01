@@ -8,7 +8,7 @@
 - BIST genel nakit temettü ve bedelli/bedelsiz sermaye artırımı takvimi (`TEMETTÜTAKVİM`)
 - 2x2 çoklu grafik ekranı (`ÇOKLU`), sekmeli çoklu izleme listesi (`LİSTE`), grafikte Fibonacci ve yüzde/gün cetveli
 - Portföy CSV içe/dışa aktarma, tek tıkla JSON veri yedekleme/geri yükleme ve `FONSAT` komutu
-- Lacivert tema ve simge, şirket logoları, takvimde ülke bayrakları ve önem etiketleri
+- Yeşil (#008000) tema ve simge, şirket logoları, takvimde ülke bayrakları ve önem etiketleri
 - Piyasa ekranında dakikalık yenileme ve yeşil/kırmızı fiyat parlaması
 - Özelleştirilebilir ana ekran panelleri (endeks, kur/emtia, fon, hisse)
 - AI ile hisse yorumu: Claude, OpenAI, Gemini ya da bilgisayarda çalışan Ollama

@@ -118,7 +118,7 @@ def main() -> None:
     api.window = webview.create_window(
         "EB Terminal", url, js_api=api,
         width=1440, height=900, min_size=(1024, 680),
-        background_color="#0A1122", text_select=True, zoomable=True,
+        background_color="#071407", text_select=True, zoomable=True,
     )
     if paths.FROZEN and sys.platform == "darwin":
         setup_notifications(api.window)

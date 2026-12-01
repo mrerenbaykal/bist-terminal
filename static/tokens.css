@@ -2,6 +2,7 @@
    Koyu tema varsayılan: <html data-tema="koyu">   Açık tema: <html data-tema="acik">
    Yazı tipleri: Inter (arayüz), JetBrains Mono (sayılar, panel başlıkları)
    https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap
+   Ana renk: #008000 (--accent). Hisse kodları (--accentText) soluk, yükseliş (--up) parlak yeşildir; ikisi karışmamalı.
    Kural: bileşenler renkleri yalnızca var(--ad) ile alır; sabit renk yazılmaz. */
 
 :root,
@@ -9,32 +10,32 @@
   color-scheme: dark;
   --font-ui: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-num: 'JetBrains Mono', ui-monospace, Menlo, monospace;
-  --bg: #0A1122;
-  --bar: #0A1122;
-  --bar2: #0E172C;
-  --panel: #111B33;
-  --panel2: #17233F;
-  --seg: #26365E;
-  --line: #1F2D4E;
-  --line2: #33446F;
-  --grid: #18243F;
-  --track: #2B3B62;
-  --text: #E8ECF6;
-  --text2: #AEBAD4;
-  --text3: #8E9CBC;
-  --accent: #3B63D6;
-  --accentText: #8FB2FF;
-  --accentBg: rgba(91,134,255,0.17);
+  --bg: #071407;
+  --bar: #071407;
+  --bar2: #0A1A0A;
+  --panel: #0D200D;
+  --panel2: #132C13;
+  --seg: #1F4420;
+  --line: #1B3A1C;
+  --line2: #2F5A31;
+  --grid: #142B15;
+  --track: #27492A;
+  --text: #EAF4EA;
+  --text2: #B3C9B3;
+  --text3: #8FAA8F;
+  --accent: #008000;
+  --accentText: #C3DDB4;
+  --accentBg: rgba(0,128,0,0.28);
   --onAccent: #FFFFFF;
-  --onLine: #0A1122;
-  --up: #34C26E;
-  --down: #F2685F;
-  --upBg: rgba(52,194,110,0.13);
-  --downBg: rgba(242,104,95,0.14);
+  --onLine: #071407;
+  --up: #2BE070;
+  --down: #FF736A;
+  --upBg: rgba(43,224,112,0.13);
+  --downBg: rgba(255,115,106,0.14);
   --blue: #5B9BF8;
   --link: #7FB0FF;
   --orange: #E8892B;
-  --gray: #9AA7C0;
+  --gray: #9DB09D;
   --teal: #2FB9AC;
   --gold: #E0B73C;
   --goldBg: rgba(224,183,60,0.15);
@@ -42,32 +43,32 @@
 
 [data-tema="acik"] {
   color-scheme: light;
-  --bg: #F1F4FA;
+  --bg: #F0F6F0;
   --bar: #FFFFFF;
-  --bar2: #F7F9FD;
+  --bar2: #F7FBF7;
   --panel: #FFFFFF;
-  --panel2: #F2F5FB;
+  --panel2: #F2F8F2;
   --seg: #FFFFFF;
-  --line: #DFE5F1;
-  --line2: #C5CFE3;
-  --grid: #EBEFF7;
-  --track: #D7DEED;
-  --text: #101A33;
-  --text2: #45516D;
-  --text3: #5A6680;
-  --accent: #1B2F6E;
-  --accentText: #1F3A8F;
-  --accentBg: rgba(31,58,143,0.10);
+  --line: #DAE8DA;
+  --line2: #BFD5BF;
+  --grid: #E8F1E8;
+  --track: #D2E3D2;
+  --text: #102010;
+  --text2: #3F543F;
+  --text3: #566856;
+  --accent: #008000;
+  --accentText: #2F4A2F;
+  --accentBg: rgba(0,128,0,0.12);
   --onAccent: #FFFFFF;
   --onLine: #FFFFFF;
-  --up: #0F7A3A;
+  --up: #007A33;
   --down: #C02B2A;
-  --upBg: rgba(15,122,58,0.10);
+  --upBg: rgba(0,122,51,0.10);
   --downBg: rgba(192,43,42,0.10);
   --blue: #1F6FD8;
   --link: #1F5FC4;
   --orange: #C46A12;
-  --gray: #6B7690;
+  --gray: #667866;
   --teal: #0B7A72;
   --gold: #7F5F00;
   --goldBg: rgba(160,120,0,0.13);
