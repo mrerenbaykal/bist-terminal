@@ -1,6 +1,6 @@
 # Yol haritası
 
-## Tamamlandı, yayın bekliyor (v1.1.0)
+## Tamamlandı (v1.1.0 ve v1.1.1)
 - KAP bildirim alarmı (izleme listeleri + portföy, 5 dakikada bir, Mac/Windows bildirimi)
 - Portföy performansı (BIST 100, USD/TRY, Gram Altın, TÜFE karşılaştırması, $ ve altın değer modu, pozisyon katkısı, 12 ay temettü & YoC)
 - Dolar ($) bazlı mali tablolar ve çeyreklik finansal marj/oran trend kartları
@@ -8,7 +8,7 @@
 - BIST genel nakit temettü ve bedelli/bedelsiz sermaye artırımı takvimi (`TEMETTÜTAKVİM`)
 - 2x2 çoklu grafik ekranı (`ÇOKLU`), sekmeli çoklu izleme listesi (`LİSTE`), grafikte Fibonacci ve yüzde/gün cetveli
 - Portföy CSV içe/dışa aktarma, tek tıkla JSON veri yedekleme/geri yükleme ve `FONSAT` komutu
-- Yeşil (#008000) tema ve simge, şirket logoları, takvimde ülke bayrakları ve önem etiketleri
+- Yeni 100 dolar teması ve simgesi, klavyeyle kullanılan 5 panelli Çalışma Masası, şirket logoları, takvimde ülke bayrakları ve önem etiketleri
 - Piyasa ekranında dakikalık yenileme ve yeşil/kırmızı fiyat parlaması
 - Özelleştirilebilir ana ekran panelleri (endeks, kur/emtia, fon, hisse)
 - AI ile hisse yorumu: Claude, OpenAI, Gemini ya da bilgisayarda çalışan Ollama
@@ -49,8 +49,8 @@
 ## Bilinen eksikler
 - Dört AI sağlayıcısı da gerçek hesapla (Ollama gerçek modelle) henüz denenmedi.
 - Windows sürümü gerçek bir kullanıcı bilgisayarında henüz denenmedi (GitHub'ın Windows makinesinde otomatik açılış kontrolü var).
-- v1.0.0'ın GitHub derlemesi AGPL lisanslı PyMuPDF'i ve onnxruntime'ı da kurup paketlemeye almış (137 MB / 56 MB farkının olası
-  nedeni). Yeni derlemede ikisi de pakete girmez, girerse derleme durur. v1.1.0'ın GitHub derlemesinde doğrulanmalı.
+- Windows bildirimleri PowerShell adına gönderiliyor; tıklanınca ne olduğu denenmedi.
+- Çalışma Masası Windows'ta denenmedi.
 - İş Yatırım sektör listesi boş dönüyor; Tarama sayfasında sektör filtresi seçeneği çıkmıyor (BIST sektör endeksleri çalışıyor).
 - Enflasyon muhasebesi uygulayan şirketlerde tek çeyrek ve dolar değerleri yaklaşıktır.
 - doviz.com yedek tahvil kaynağı çalışmıyor (asıl kaynak TradingView çalışıyor).

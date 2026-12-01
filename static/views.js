@@ -378,13 +378,20 @@ function screenCompare(el) {
       + (current.cmpSyms.length < 8 ? '<input class="in cmpin" id="cmpin" placeholder="+ ekle (en fazla 8)" aria-label="Sembol ekle" autocomplete="off" spellcheck="false">' : "");
     $("#cmpchips").querySelectorAll(".ccx").forEach((b) => (b.onclick = () => { current.cmpSyms.splice(+b.dataset.i, 1); chips(); draw(); }));
     const inp = $("#cmpin");
-    if (inp) inp.onkeydown = (e) => {
-      if (e.key !== "Enter") return;
+    if (inp) inp.onkeydown = async (e) => {
+      if (e.key !== "Enter" || inp.disabled) return;
       e.preventDefault();
       const add = inp.value.split(/[\s,]+/).filter(Boolean).map((x) => norm(x).replace(/\.IS$/, "")).filter((x) => !current.cmpSyms.includes(x));
       if (!add.length) return;
-      current.cmpSyms = current.cmpSyms.concat(add).slice(0, 8);
-      chips(); draw();
+      inp.disabled = true;
+      const { ok, error } = await checkSymbols([...new Set(add)], cmpKind);
+      if (error) toast(error, 7000, true);
+      if (!inp.isConnected) return;
+      inp.disabled = false;
+      if (ok.length) {
+        current.cmpSyms = [...new Set([...current.cmpSyms, ...ok])].slice(0, 8);
+        chips(); draw();
+      }
       $("#cmpin")?.focus();
     };
   };
@@ -527,7 +534,7 @@ async function viewAlerts() {
     const value = parseNum($("#alv").value);
     if (!symbol || isNaN(value)) return toast("Sembol ve değer gir");
     try { await api("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, kind, cond: $("#alc").value, value }) }); toast("Alarm kuruldu: " + symbol); renderAlerts(); pollAlertEvents(false); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, 7000, true); }
   };
   renderAlerts();
   renderKap();

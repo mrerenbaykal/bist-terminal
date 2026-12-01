@@ -58,6 +58,109 @@ function priceMove(scope, key, value) {
 }
 const flashCls = (move) => (move > 0 ? " fl-up" : move < 0 ? " fl-dn" : "");
 
+// ============================================================ SEMBOL KONTROLÜ
+// Sonuçları gruplar: tek tek mesaj yerine "A, B: böyle kağıtlar yok" yazar
+const SYM_NOUN = { stock: ["kağıt", "kağıtlar"], index: ["endeks", "endeksler"], fund: ["fon", "fonlar"], fx: ["varlık", "varlıklar"] };
+function symbolProblems(rows, verb = "eklenmedi") {
+  const out = [];
+  for (const [kind, [one, many]] of Object.entries(SYM_NOUN)) {
+    const s = rows.filter((r) => r.status === "missing" && r.kind === kind).map((r) => r.symbol);
+    if (s.length) out.push(`${s.join(", ")}: böyle ${s.length > 1 ? many : "bir " + one} yok, ${verb}`);
+  }
+  const u = rows.filter((r) => r.status !== "ok" && r.status !== "missing").map((r) => r.symbol);
+  if (u.length) out.push(`${u.join(", ")} şu an kontrol edilemedi, ${verb}. Birazdan tekrar dene.`);
+  return out.join("\n");
+}
+// Sunucu yanıt vermezse ya da sonucu eksik dönerse sembol "kontrol edilemedi" sayılır; doğrulanmadan eklenmez.
+// kindOf(sembol) -> {kind, sym}; verilmezse hisse mi endeks mi olduğuna sunucu karar verir.
+async function symbolRows(symbols, kindOf) {
+  const items = symbols.map((s) => ({ symbol: s, kind: "auto", sym: s, ...(kindOf ? kindOf(s) : {}) })), by = {};
+  await Promise.all([...new Set(items.map((x) => x.kind))].map(async (kind) => {
+    const list = [...new Set(items.filter((x) => x.kind === kind).map((x) => x.sym))];
+    for (let i = 0; i < list.length; i += 100) {
+      const rows = await api(`/api/symbols/check?kind=${kind}&symbols=${encodeURIComponent(list.slice(i, i + 100).join(","))}`).catch(() => []);
+      rows.forEach((r) => (by[kind + ":" + r.symbol] = r));
+    }
+  }));
+  return items.map((x) => {
+    const r = by[x.kind + ":" + x.sym];
+    return { symbol: x.symbol, kind: r ? r.kind : x.kind === "auto" ? "stock" : x.kind, status: r ? r.status : "unknown" };
+  });
+}
+async function checkSymbols(symbols, kindOf) {
+  const rows = await symbolRows(symbols, kindOf);
+  return { ok: rows.filter((r) => r.status === "ok").map((r) => r.symbol), error: symbolProblems(rows), rows };
+}
+async function requireSymbol(symbol, kindOf) {
+  const { rows, error } = await checkSymbols([symbol], kindOf);
+  if (!error) return;
+  const hint = rows[0].status === "missing" && rows[0].kind === "stock" && /^[A-Z0-9]{3}$/.test(symbol) ? "\nTEFAS fonu için FONAL komutunu ya da \"Fon al\"ı kullan." : "";
+  throw Object.assign(new Error(error + hint), { symbol });
+}
+// Elle yazılan hisseyi açar. Olmadığı kesinse açmaz; kontrol edilemezse sayfa kendi hatasını gösterir.
+async function openTyped(symbol, tab) {
+  const from = current.view, at = current.symbol, rows = await symbolRows([symbol]);
+  if (rows[0].status === "missing") throw Object.assign(new Error(symbolProblems(rows, "açılmadı")), { symbol });
+  if (current.view !== from || current.symbol !== at) return; // kontrol sürerken başka sayfaya geçilmiş
+  if (tab) current.stockTab = tab;
+  return go("hisse", symbol);
+}
+
+// ============================================================ ANA EKRAN ÖZETİ
+// Fiyatı gelmeyen pozisyon toplama katılmaz ve sayısı ayrıca belirtilir. Günlük değişimi bilinmeyen de günlük toplama katılmaz.
+function dailySummary(portfolio, prices) {
+  const out = { count: portfolio.length, value: 0, cost: 0, day: 0, dayBase: 0, priced: 0, dayKnown: 0 };
+  for (const p of portfolio) {
+    const q = prices[(p.type === "fund" ? "F:" : "") + p.symbol];
+    if (!q || q.last == null) continue;
+    const value = q.last * p.qty, change = q.change != null ? q.change : q.pct != null && q.pct > -100 ? q.last - q.last / (1 + q.pct / 100) : null;
+    out.priced++; out.value += value; out.cost += p.cost;
+    if (change != null) { out.dayKnown++; out.day += change * p.qty; out.dayBase += value - change * p.qty; }
+  }
+  out.dayPct = out.dayBase > 0 ? (out.day / out.dayBase) * 100 : null;
+  return out;
+}
+function watchSummary(quotes) {
+  const ok = quotes.filter((q) => q && q.last != null && q.pct != null);
+  return { known: ok.length, up: ok.filter((q) => q.pct > 0).length, down: ok.filter((q) => q.pct < 0).length,
+    top: ok.reduce((a, q) => (!a || Math.abs(q.pct) > Math.abs(a.pct) ? q : a), null) };
+}
+
+async function renderHomeSummary() {
+  const box = $("#hsum");
+  if (!box) return;
+  const card = (label, value, note, to, c = "") => `<button type="button" class="kpi hs-c" data-to="${esc(to)}"><span class="sub">${label}</span><span class="kv0 m ${c}">${value}</span><span class="sub">${note}</span></button>`;
+  if (!box.innerHTML) box.innerHTML = ["Portföy değeri", "Bugünkü kâr/zarar", "İzleme listesi", "En çok hareket eden"].map((l) => card(l, "—", "yükleniyor…", "")).join("");
+  const pf = state.portfolio, wl = state.watchlist;
+  const st = pf.filter((p) => p.type !== "fund").map((p) => p.symbol), fu = [...new Set(pf.filter((p) => p.type === "fund").map((p) => p.symbol))];
+  const all = [...new Set([...st, ...wl])];
+  // Fiyatlar izleme listesi ve Çalışma Masası ile ortak istekten gelir (deskPrices)
+  const [qs, fq] = await Promise.all([deskPrices.get(all).catch(() => []), fu.length ? deskData.get("/api/fundquotes?codes=" + encodeURIComponent(fu.join(","))).catch(() => []) : []]);
+  if (!box.isConnected) return;
+  const prices = Object.fromEntries([...qs.map((q) => [q.symbol, q]), ...fq.map((q) => ["F:" + q.symbol, q])]);
+  const p = dailySummary(pf, prices), w = watchSummary(wl.map((s) => prices[s]));
+  const miss = (n) => (n ? ` · ${n} pozisyon hariç (veri yok)` : ""), none = "Veri alınamadı", empty = "Portföy boş";
+  box.innerHTML = card("Portföy değeri", p.priced ? `${fmt(p.value, 0)} ₺` : "—", !p.count ? empty : p.priced ? `Toplam <b class="${cls(p.value - p.cost)}">${sgn(p.value - p.cost, 0)} ₺</b>${miss(p.count - p.priced)}` : none, "portfoy")
+    + card("Bugünkü kâr/zarar", p.dayKnown ? `${sgn(p.day, 0)} ₺` : "—", !p.count ? empty : p.dayKnown ? `${pct(p.dayPct)}${miss(p.count - p.dayKnown)}` : none, "portfoy", p.dayKnown ? cls(p.day) : "")
+    + card("İzleme listesi", w.known ? `<span class="${w.up ? "up" : "d3"}">${w.up} ↑</span> <span class="${w.down ? "down" : "d3"}">${w.down} ↓</span>` : "—", !wl.length ? "Liste boş" : w.known ? `${esc(state.active_watchlist)} · ${w.known}/${wl.length} hissenin verisi var` : none, "wl")
+    + card("En çok hareket eden", w.top ? esc(w.top.symbol) : "—", w.top ? `<b class="${cls(w.top.pct)}">${pct(w.top.pct)}</b> · ${fmt(w.top.last)} ₺` : !wl.length ? "Liste boş" : none, w.top ? "hisse:" + w.top.symbol : "wl");
+  box.querySelectorAll("[data-to]").forEach((b) => (b.onclick = () => {
+    const to = b.dataset.to;
+    if (to === "wl") document.querySelector("section.wl")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else if (to.startsWith("hisse:")) go("hisse", to.slice(6));
+    else go(to);
+  }));
+}
+// Liste ya da portföy komutla değişince özet de güncellenir (değişmediyse istek atılmaz)
+let homeSumKey = "";
+function homeLocalChange() {
+  const key = JSON.stringify([state.active_watchlist, state.watchlist, state.portfolio]);
+  if (key === homeSumKey) return;
+  homeSumKey = key;
+  if (current.view === "ana") renderHomeSummary();
+}
+window.addEventListener("durum", homeLocalChange);
+
 // ============================================================ ANA EKRAN PANELLERİ
 const PANEL_MAX = 6;
 const PANEL_KINDS = [["index", "Endeks"], ["fx", "Kur / emtia"], ["fund", "Fon"], ["stock", "Hisse"]];
@@ -192,8 +295,8 @@ async function pickPanel(title, cur) {
       if (!symbol) { $("#ppm").textContent = "Bir kod yaz"; return false; }
       if (homePanels().some((x) => x.kind === kind && x.symbol === symbol && x !== cur)) { $("#ppm").textContent = "Bu panel zaten ekli"; return false; }
       $("#ppm").textContent = "Kontrol ediliyor…";
-      try { await api(`/api/panel/${asked}/${encodeURIComponent(symbol)}`); }
-      catch (e) { if ($("#ppm")) $("#ppm").textContent = e.message; return false; }
+      const { error } = await checkSymbols([symbol], () => ({ kind: asked, sym: symbol }));
+      if (error) { if ($("#ppm")) $("#ppm").textContent = error; toast(error, 7000, true); return false; }
       picked = { kind: asked, symbol, period: cur ? cur.period : "3mo" };
       return true;
     },

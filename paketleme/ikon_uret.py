@@ -1,4 +1,4 @@
-"""Uygulama simgesini (logodaki yeşil kare + üç beyaz mum) PNG, ICO ve ICNS olarak üretir.
+"""Uygulama simgesini (logodaki banknot yeşili kare + üç mum, ortadaki şerit mavisi) PNG, ICO ve ICNS olarak üretir.
 Kullanım: python paketleme/ikon_uret.py   (Pillow gerekir)"""
 import subprocess
 import sys
@@ -17,12 +17,12 @@ def logo(size: int, pad: float) -> Image.Image:
     off = size * pad
     k = (size - 2 * off) / 24
     P = lambda v: off + v * k  # noqa: E731
-    d.rounded_rectangle([P(0), P(0), P(24), P(24)], radius=6 * k, fill="#008000")
-    dark = "#FFFFFF"  # mumlar
-    for x, y1, y2 in ((7, 5.5, 18.5), (12, 4, 15.5), (17, 8, 19)):
+    d.rounded_rectangle([P(0), P(0), P(24), P(24)], radius=6 * k, fill="#7FB38A")
+    colors = ("#0C1F12", "#124A73", "#0C1F12")  # mumlar
+    for dark, (x, y1, y2) in zip(colors, ((7, 5.5, 18.5), (12, 4, 15.5), (17, 8, 19))):
         w = 1.5 * k
         d.rounded_rectangle([P(x) - w / 2, P(y1), P(x) + w / 2, P(y2)], radius=w / 2, fill=dark)
-    for x, y, w, h in ((5.25, 8.5, 3.5, 6.5), (10.25, 6, 3.5, 6), (15.25, 10.5, 3.5, 5.5)):
+    for dark, (x, y, w, h) in zip(colors, ((5.25, 8.5, 3.5, 6.5), (10.25, 6, 3.5, 6), (15.25, 10.5, 3.5, 5.5))):
         d.rounded_rectangle([P(x), P(y), P(x + w), P(y + h)], radius=0.75 * k, fill=dark)
     return img
 

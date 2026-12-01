@@ -1,14 +1,14 @@
 /* Bayrak ve önem */
 .flag { width: 21px; height: 14px; flex: 0 0 auto; border-radius: 2px; box-shadow: 0 0 0 1px var(--line2); vertical-align: -2px; }
-.ctry { display: inline-flex; align-items: center; gap: 8px; font: 12px var(--font-ui); color: var(--text2); white-space: nowrap; }
+.ctry { display: inline-flex; align-items: center; gap: 8px; font: 13px var(--font-ui); color: var(--text2); white-space: nowrap; }
 .cal-f .chip { display: inline-flex; align-items: center; gap: 6px; }
-.impt { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 11px var(--font-ui); white-space: nowrap; }
+.impt { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 12px var(--font-ui); white-space: nowrap; }
 .impt.i1 { background: var(--panel2); color: var(--text2); }
 .impt.i2 { background: var(--goldBg); color: var(--gold); }
 .impt.i3 { background: var(--downBg); color: var(--down); }
 
 /* Şirket logosu: altta baş harfler, üstte logo */
-.clogo { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 8px; flex: 0 0 auto; overflow: hidden; border-radius: 50%; background: var(--accentBg); color: var(--accentText); font: 700 9px var(--font-num); vertical-align: middle; }
+.clogo { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 8px; flex: 0 0 auto; overflow: hidden; border-radius: 50%; background: var(--accentBg); color: var(--accentText); font: 700 10px var(--font-num); vertical-align: middle; }
 .clogo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .clogo.big { width: 46px; height: 46px; margin: 0 -14px 0 0; font-size: 16px; }
 .mvs { display: flex; align-items: center; min-width: 0; }
@@ -47,7 +47,7 @@
 .prt { height: 30px; margin-top: 10px; padding: 0 12px; }
 
 /* AI yorumu */
-.ai { max-width: 860px; padding: 16px; font-size: 13.5px; line-height: 1.6; }
+.ai { max-width: 860px; padding: 16px; font-size: 14.5px; line-height: 1.6; }
 .ai-p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
 .ai-p select { flex: 0 1 340px; min-width: 200px; font-family: var(--font-ui); }
 .ai-p .btn2 { height: 34px; padding: 0 12px; }
@@ -68,7 +68,7 @@
 body.locked { overflow: hidden; }
 body.locked > :not(#gate) { visibility: hidden !important; }
 .gate { position: fixed; inset: 0; z-index: 100; display: flex; padding: 20px; overflow: auto; background: var(--bg); }
-.gate-b { width: min(640px, 100%); margin: auto; padding: 24px 26px; font-size: 13.5px; line-height: 1.6; }
+.gate-b { width: min(640px, 100%); margin: auto; padding: 24px 26px; font-size: 14.5px; line-height: 1.6; }
 .gate h1 { margin: 0 0 12px; font: 700 20px var(--font-ui); color: var(--text); }
 .gate p { margin: 0 0 12px; }
 .gate ul { margin: 0 0 16px; padding-left: 20px; color: var(--text2); }
@@ -80,7 +80,7 @@ body.locked > :not(#gate) { visibility: hidden !important; }
 .gate .btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* Performans: çizgi seçimi */
-.pfsel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px 0; font-size: 12px; }
+.pfsel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px 0; font-size: 13px; }
 .pfsel[hidden] { display: none; }
 .pline { display: inline-flex; align-items: center; gap: 7px; }
 .pline .sw { width: 18px; }
@@ -88,3 +88,10 @@ body.locked > :not(#gate) { visibility: hidden !important; }
 .pline:not(.on) .sw { opacity: .4; }
 .pfpair { font-weight: 600; color: var(--accentText); }
 .pfpair .sub { font-weight: 400; }
+
+/* Ana sayfa özeti */
+.hs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 900px) { .hs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hs-c { align-items: flex-start; min-width: 0; color: var(--text); font-family: var(--font-ui); text-align: left; cursor: pointer; }
+.hs-c:hover { border-color: var(--line2); background: var(--panel2); }
+.hs-c > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

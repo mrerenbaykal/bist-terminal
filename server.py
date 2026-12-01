@@ -24,7 +24,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import borsapy as bp
 import pandas as pd
@@ -40,12 +40,13 @@ from core import (
     ASSET_BY_KEY, ASSETS, INDEX_NAMES, PERIOD_INTERVAL, cached, clear_cache, company_map, company_name,
     companies_list, errors, fx_history, fx_quote, index_members, index_quote, inflation_latest,
     note_error, num, ohlc, policy_history, policy_rate, pool, price_df, safe, series, stock_quote,
-    ts_str, bulk_quotes, yahoo_bulk_history, yahoo_quote,
+    traded_symbols, ts_str, tv_lacks, bulk_quotes, yahoo_bulk_history, yahoo_quote,
 )
 
 import ai_saglayici
 import logolar
 import mali
+import semboller
 import temettu
 import yapay_zeka
 from paths import APP_VERSION, BUNDLE_DIR, DATA_DIR, STATIC_DIR, UPDATE_REPO
@@ -205,10 +206,26 @@ def search(q: str = ""):
     q = q.strip().upper()
     if not q:
         return []
-    comps = safe(companies_list, []) or []
+    comps = [c for c in safe(companies_list, []) or [] if not tv_lacks(c["ticker"])]  # işlem görmeyenleri önerme
     starts = [c for c in comps if c["ticker"].startswith(q)]
     inside = [c for c in comps if c not in starts and (q in c["ticker"] or q in c["name"].upper())]
     return (starts + inside)[:12]
+
+
+@app.get("/api/symbols/check")
+def check_symbols(symbols: str = Query(""), kind: Literal["auto", "stock", "index", "fund", "fx"] = "auto"):
+    """Eklemeden önce sembol kontrolü: ok / missing / unknown. auto: bilinen endeks kodları endeks, diğerleri hisse sayılır."""
+    syms = list(dict.fromkeys(s.strip() if kind == "fx" else s.strip().upper() for s in symbols.split(",") if s.strip()))
+    if len(syms) > 300:
+        raise HTTPException(400, "Bir seferde en fazla 300 sembol kontrol edilebilir")
+
+    def one(s: str) -> dict[str, str]:
+        k = kind if kind != "auto" else "index" if s in INDEX_NAMES else "stock"
+        status = semboller.check(s, k, fund_info)
+        return {"symbol": s, "kind": k, "status": status,
+                "message": "" if status == "ok" else semboller.problem(s, k, status)}
+
+    return list(pool.map(one, syms))
 
 
 @app.get("/api/names")
@@ -1070,6 +1087,7 @@ def check_alerts() -> int:
 
 def alert_loop():
     notice_accepted.wait()  # bildirim onaylanmadan arka planda da çalışmaz
+    safe(traded_symbols)  # olmayan kodlar için TradingView'e boşuna gidilmesin (bkz. tv_lacks)
     while True:
         try:
             check_alerts()
@@ -1213,6 +1231,9 @@ def add_alert(a: AlertIn):
     if a.cond not in COND_TEXT or a.kind not in ("stock", "index", "fx"):
         raise HTTPException(400, "Geçersiz alarm")
     sym = a.symbol.upper() if a.kind != "fx" else a.symbol
+    status = semboller.check(sym, a.kind, fund_info)
+    if status != "ok":
+        raise HTTPException(404 if status == "missing" else 503, semboller.problem(sym, a.kind, status))
     with _alert_lock:
         data = load_alerts()
         item = {"id": uuid.uuid4().hex[:8], "symbol": sym, "kind": a.kind, "cond": a.cond, "value": a.value,
@@ -1438,7 +1459,29 @@ def default_panels() -> list[HomePanel]:
     return [HomePanel(**p) for p in DEFAULT_STATE["home_panels"]]
 
 
+class DeskPanel(BaseModel):
+    type: Literal["grafik", "izleme", "ozet", "mali", "kap", "portfoy", "alarm", "kur", "piyasa", "takvim"]
+    linked: bool = True  # masanın seçili sembolünü izler; False ise kendi sembolünde kilitlidir
+    symbol: str = Field("THYAO", min_length=1, max_length=20)
+    period: Literal["1d", "5d", "1mo", "3mo", "6mo", "1y", "5y"] = "6mo"
+
+
+class DeskLayout(BaseModel):
+    name: str = Field(min_length=1, max_length=24)
+    shape: Literal["klasik", "buyuk", "ikiuc", "sutun"] = "klasik"
+    symbol: str = Field("THYAO", min_length=1, max_length=20)
+    ratios: list[Annotated[float, Field(ge=0.1, le=0.9)]] = Field(min_length=4, max_length=4)
+    panels: list[DeskPanel] = Field(min_length=5, max_length=5)
+
+
+class Desk(BaseModel):
+    """Çalışma Masası düzenleri. Alanlar static/masa.js içindeki normDesk ile aynı sınırları kullanmalı."""
+    active: int = Field(0, ge=0, le=7)
+    layouts: list[DeskLayout] = Field(min_length=1, max_length=8)
+
+
 class State(BaseModel):
+    desk: Desk | None = None  # None: masa henüz açılmadı, varsayılan düzenler kullanılır
     home_panels: list[HomePanel] = Field(default_factory=default_panels, max_length=6)
     watchlist: list[str]
     watchlists: dict[str, list[str]] = {}
@@ -1651,6 +1694,7 @@ class BackupPosition(BaseModel):
 
 class BackupState(BaseModel):
     """Geri yüklenecek durum. watchlist ve portfolio zorunlu: eksik dosya mevcut veriyi silmesin."""
+    desk: Desk | None = None
     home_panels: list[HomePanel] = Field(default_factory=default_panels, max_length=6)
     watchlist: list[str]
     watchlists: dict[str, list[str]] = {}

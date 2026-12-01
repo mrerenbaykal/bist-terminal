@@ -33,7 +33,8 @@ AÇILIŞ BİLDİRİMİ
   vermez ve alarmlar çalışmaz. "Kabul etmiyorum" uygulamayı kapatır.
 
 SAYFALAR
-  Ana          Sekmeli çoklu izleme listesi ve en fazla 6 panel (endeks, kur/emtia, fon, hisse).
+  Çalışma Masası  5 panelli, klavyeyle de kullanılan ekran (aşağıda ayrıntısı var)
+  Ana          Portföy ve günün özeti, sekmeli çoklu izleme listesi ve en fazla 6 panel (endeks, kur/emtia, fon, hisse).
                "Özelleştir" ile panel ekleyin, değiştirin, taşıyın ya da kaldırın
   Piyasa       Dakikada bir yenilenir; fiyatı artan yeşil, düşen kırmızı parlar.
                Isı haritası (BIST 30/50/100), en çok yükselen/düşen/işlem gören, sektör performansı
@@ -50,6 +51,17 @@ SAYFALAR
   Takvim       Ekonomik takvim + BIST genel temettü ve bedelli/bedelsiz sermaye artırımı takvimi
   Hisse        Grafik (indikatör + Fibonacci + cetvel + çizim) ve sekmeler: Özet, Mali tablolar
                (₺/$, çeyreklik marj & rasyolar), Sektör rakipleri, AI yorumu, Analist, Temettü, Ortaklık, Notlarım
+
+ÇALIŞMA MASASI
+  Her panele grafik, izleme listesi, hisse özeti, mali tablolar, KAP, portföy, alarmlar, kur/emtia, piyasa
+  hareketleri ya da takvim konabilir. "Bağlı" paneller seçili sembolü izler, "Kilitli" olanlar kendi sembolünde kalır.
+  Düzenler (en fazla 8) kendiliğinden kaydedilir ve yedeğe girer. Veri gelmezse "Veri alınamadı" yazar.
+    1-5  panele geç            Shift+yön  yandaki panele geç     yukarı/aşağı, Enter  listede gez, seç
+    S    sembol seç            P  panel türü                     L  bağla / kilitle
+    F    tam ekran             M, sonra yön  taşı                R, sonra yön  boyutlandır (Enter bitirir)
+    D    düzenler              Esc  iptal / tam ekrandan çık     ?  bütün kısayollar
+  Fareyle: paneli başlığından sürükle, aradaki çizgiden boyutlandır (çift tıklayınca varsayılana döner).
+  Komut: MASA ya da MASA THYAO
 
 EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götürür)
   THYAO                     hisse sayfası
@@ -103,6 +115,13 @@ VERİLER
   Portföy > "Yedek indir" listeleri, portföyü, çizimleri, notları ve alarmları tek dosyaya yazar.
   Klasörü taşırken veya yedeklerken veriler.json ve alarmlar.json dosyalarını alın.
 
+OLMAYAN SEMBOLLER
+  Listeye, portföye, alarma, grafiğe ve masaya eklenen semboller önce kontrol edilir. Olmayan kod eklenmez ve
+  "böyle bir kağıt yok" bildirimi çıkar. Hisse ve borsa fonunda bunun için iki kaynağın (TradingView'in güncel BIST
+  listesi ve Yahoo) da "yok" demesi gerekir. TEFAS fonları TEFAS'a, uygulamanın tanımadığı endeksler Yahoo'ya sorulur.
+  Kaynaklara ulaşılamazsa "kontrol edilemedi" yazar ve sembol eklenmez. Kayıtlı semboller ve yedekler etkilenmez.
+  İki kaynakta da olmayan menkul kıymetler (ör. altın sertifikası ALTINS1) desteklenmez.
+
 CSV BİÇİMİ
   Sembol;Adet;BirimMaliyet;Tür      örnek: THYAO;1.000;285,50;stock   ya da   AFA;1000;1,2345;fund
   Yüklemeden önce okunan sayılar gösterilir; "Değiştir" ya da "Üzerine ekle" seçilir. Okunamayan ya da
@@ -110,7 +129,7 @@ CSV BİÇİMİ
 
 TESTLER (geliştirici için, internet gerekmez)
   .venv/bin/python -m unittest discover -s tests
-  node --test tests/test_veri.js tests/test_ekran.js
+  node --test tests/test_veri.js tests/test_ekran.js tests/test_masa.js
 
 UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
   Mac     : paketleme/derle_mac.sh  ->  dist/EB Terminal.app ve dist/EB-Terminal-mac.zip

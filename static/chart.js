@@ -139,7 +139,7 @@
       btn(ty, "Mum", prefs.type === "candle", () => { prefs.type = "candle"; persistPrefs(); build(); drawToolbar(); });
       btn(ty, "Çizgi", prefs.type === "line", () => { prefs.type = "line"; persistPrefs(); build(); drawToolbar(); });
       const per = $r("per"); per.innerHTML = "";
-      for (const [k, l] of Object.entries(PERIODS)) btn(per, l, prefs.period === k, () => { prefs.period = k; persistPrefs(); load(); });
+      for (const [k, l] of Object.entries(PERIODS)) btn(per, l, prefs.period === k, () => { prefs.period = k; persistPrefs(); if (opts.onPeriod) opts.onPeriod(k); load(); });
       const ind = $r("ind"); ind.innerHTML = "";
       const shownInds = opts.compact ? INDICATORS.filter((i) => ["sma20", "sma50", "sma200", "bb", "vol"].includes(i.id)) : INDICATORS;
       for (const it of shownInds) {

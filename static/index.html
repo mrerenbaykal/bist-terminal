@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EB Terminal</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23008000'/%3E%3Cpath d='M7 5.5V18.5M12 4V15.5M17 8V19' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75' fill='%23FFFFFF'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75' fill='%23FFFFFF'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%237FB38A'/%3E%3Cg fill='%230C1F12'%3E%3Crect x='6.25' y='5.5' width='1.5' height='13' rx='.75'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75'/%3E%3Crect x='16.25' y='8' width='1.5' height='11' rx='.75'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75'/%3E%3C/g%3E%3Cg fill='%23124A73'%3E%3Crect x='11.25' y='4' width='1.5' height='11.5' rx='.75'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75'/%3E%3C/g%3E%3C/svg%3E">
 <script>
 // Uygulamanın eski adıyla kaydedilmiş ayarları (grafik tercihleri, son komutlar...) yeni ada aktar
 (function () {
@@ -49,12 +49,13 @@ function renkA(ad, a) {
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/ekler.css">
 <link rel="stylesheet" href="/static/ekran.css">
+<link rel="stylesheet" href="/static/masa.css">
 </head>
 <body class="locked">
 <div id="gate" class="gate"><div class="gate-b pn" role="dialog" aria-modal="true" aria-labelledby="gatet"><div id="gatec"><h1 id="gatet">EB Terminal</h1><p class="sub">Açılıyor…</p></div></div></div>
 <header class="top">
   <div class="tb1">
-  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#008000"/><path d="M7 5.5V18.5M12 4V15.5M17 8V19" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx="0.75" fill="#FFFFFF"/><rect x="10.25" y="6" width="3.5" height="6" rx="0.75" fill="#FFFFFF"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx="0.75" fill="#FFFFFF"/></svg><span><span class="b">EB</span><span class="d3">▸</span>TERMİNAL</span></a>
+  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#7FB38A"/><g fill="#0C1F12"><rect x="6.25" y="5.5" width="1.5" height="13" rx=".75"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx=".75"/><rect x="16.25" y="8" width="1.5" height="11" rx=".75"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx=".75"/></g><g fill="#124A73"><rect x="11.25" y="4" width="1.5" height="11.5" rx=".75"/><rect x="10.25" y="6" width="3.5" height="6" rx=".75"/></g></svg><span><span class="b">EB</span><span class="d3">▸</span>TERMİNAL</span></a>
   <div class="cmd" role="search">
     <span class="pr" aria-hidden="true">›</span>
     <label for="cmd" class="sr">Hisse veya komut yaz</label>
@@ -70,6 +71,7 @@ function renkA(ad, a) {
   </div>
   </div>
   <nav id="nav" aria-label="Sayfalar">
+    <button data-v="masa" class="nav-masa" title="5 panelli, klavyeyle kullanılan çalışma ekranı"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect width="4" height="14" rx="1"/><rect x="5" width="4" height="9" rx="1"/><rect x="10" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="5" y="10" width="9" height="4" rx="1"/></svg>Çalışma Masası</button>
     <button data-v="ana">Ana</button>
     <button data-v="piyasa">Piyasa</button>
     <button data-v="coklu">Çoklu Grafik</button>
@@ -87,7 +89,7 @@ function renkA(ad, a) {
 <div class="guncel" id="guncel" role="status" hidden></div>
 <main id="view"></main>
 <footer>Fiyatlar yaklaşık 15 dakika gecikmelidir · Kaynaklar: Borsa İstanbul, KAP, TCMB, TEFAS, İş Yatırım, Yahoo Finance, TradingView, doviz.com, hedeffiyat.com.tr · Grafikler: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts</a> · Yatırım tavsiyesi değildir.</footer>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="surum" id="surum"></div>
 
 <script src="/static/lwc.js"></script>
@@ -96,6 +98,7 @@ function renkA(ad, a) {
 <script src="/static/veri.js"></script>
 <script src="/static/ekler.js"></script>
 <script src="/static/ekran.js"></script>
+<script src="/static/masa.js"></script>
 <script>
 // ---------------------------------------------------------------- yardımcılar
 const $ = (s, el = document) => el.querySelector(s);
@@ -153,8 +156,9 @@ async function api(path, opts = {}) {
   }
   return r.json();
 }
-function toast(msg, ms = 3500) {
+function toast(msg, ms = 3500, error = false) {
   const t = $("#toast");
+  t.className = error ? "toast err" : "toast";
   t.textContent = msg;
   t.style.display = "block";
   clearTimeout(toast.h);
@@ -168,6 +172,7 @@ const quoteCache = {};
 async function saveState() {
   if (typeof syncActiveWatchlistBeforeSave === "function") syncActiveWatchlistBeforeSave();
   await api("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
+  window.dispatchEvent(new Event("durum")); // masa panelleri değişikliği hemen göstersin
 }
 
 // ---------------------------------------------------------------- grafik
@@ -312,8 +317,8 @@ async function loadStrip() {
     const items = [
       ...o.indices.map((x) => ({ n: x.name || x.symbol, v: fmt(x.last), raw: x.last, p: x.pct, go: () => showChart("index", x.symbol, x.name) })),
       ...o.fx.map((x) => ({ n: x.name, v: fxVal(x), raw: x.last, p: x.pct, go: () => go("kur", null, x.symbol) })),
-      { n: "TCMB Politika Faizi", v: o.policy_rate != null ? "%" + fmt(o.policy_rate, 2) : "—", p: null, note: notes.policy, go: () => go("makro") },
-      { n: "Yıllık TÜFE" + (o.inflation?.period ? " (" + ayAdi(o.inflation.period) + ")" : ""), v: o.inflation?.yearly != null ? "%" + fmt(o.inflation.yearly, 2) : "—", p: null, note: notes.inflation, go: () => go("makro") },
+      { n: "TCMB faizi", title: "TCMB politika faizi", v: o.policy_rate != null ? "%" + fmt(o.policy_rate, 2) : "—", p: null, note: notes.policy, go: () => go("makro") },
+      { n: "TÜFE" + (o.inflation?.period ? " (" + ayAdi(o.inflation.period) + ")" : ""), v: o.inflation?.yearly != null ? "%" + fmt(o.inflation.yearly, 2) : "—", p: null, title: "Yıllık TÜFE", note: notes.inflation, go: () => go("makro") },
     ];
     const strip = $("#strip");
     strip.innerHTML = "";
@@ -322,6 +327,7 @@ async function loadStrip() {
       d.type = "button";
       d.className = "t";
       d.innerHTML = `<span class="n">${esc(it.n)}</span><span class="v"><b class="${flashCls(priceMove("serit", it.n, it.raw))}">${esc(it.v)}</b>${it.p != null ? `<small class="${cls(it.p)}">${pct(it.p)}</small>` : it.note ? `<small class="not">${esc(it.note)}</small>` : ""}</span>`;
+      d.title = [it.title || it.n, it.note].filter(Boolean).join(" · ");
       d.onclick = it.go;
       strip.appendChild(d);
     }
@@ -344,7 +350,7 @@ function go(view, symbol, asset) {
   location.hash = view === "hisse" ? "hisse/" + current.symbol : view;
   window.scrollTo(0, 0);
   ({ ana: viewHome, hisse: viewStock, portfoy: viewPortfolio, kur: viewFx, makro: viewMacro, yardim: viewHelp, piyasa: viewMarket,
-     coklu: viewMultiChart, tarama: viewScreen, alarmlar: viewAlerts, fonlar: viewFunds, takvim: viewCalendar, grafik: () => {} }[view] || viewHome)();
+     masa: viewDesk, coklu: viewMultiChart, tarama: viewScreen, alarmlar: viewAlerts, fonlar: viewFunds, takvim: viewCalendar, grafik: () => {} }[view] || viewHome)();
 }
 
 async function fetchQuotes(symbols) {
@@ -360,7 +366,8 @@ const PER_LBL = { "1mo": "1 ayda", "3mo": "3 ayda", "6mo": "6 ayda", "1y": "1 y�
 const X_ICON = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 async function viewHome() {
   current.homeEdit = false;
-  $("#view").innerHTML = `<section class="pn wl" aria-labelledby="wlt">
+  $("#view").innerHTML = `<div class="hs" id="hsum"></div>
+    <section class="pn wl" aria-labelledby="wlt">
       <div class="ph"><h2 class="h2" id="wlt">İZLEME LİSTEM</h2><span class="m sub" id="wlcnt"></span><span class="fl"></span>
         <span class="sub">Satıra tıkla → hisse sayfası · <span class="m">EKLE</span> / <span class="m">ÇIKAR</span> komutlarıyla düzenle</span></div>
       <div id="wl"><div class="empty">Fiyatlar yükleniyor…</div></div>
@@ -370,6 +377,7 @@ async function viewHome() {
     <div id="hpanels"></div>`;
   $("#wlform").onsubmit = (e) => { e.preventDefault(); const s = $("#wladd").value.trim(); if (s) run("EKLE " + s); };
   mountWatchlistBar();
+  renderHomeSummary();
   renderWatchlist();
   renderHomePanels();
 }
@@ -383,7 +391,7 @@ async function renderWatchlist() {
     box.innerHTML = '<div class="empty">Liste boş. Örnek: EKLE THYAO ASELS</div>';
     return;
   }
-  const [qs] = await Promise.all([fetchQuotes(state.watchlist), loadNames(state.watchlist).catch(() => {})]);
+  const [qs] = await Promise.all([deskPrices.get(state.watchlist), loadNames(state.watchlist).catch(() => {})]);
   if (!$("#wl")) return;
   const nm = (s) => shortName(nameCache[s]);
   const rmBtn = (s) => `<button type="button" class="xb" data-rm="${esc(s)}" aria-label="${esc(s)} listeden çıkar" title="Listeden çıkar">${X_ICON}</button>`;
@@ -483,7 +491,17 @@ function viewPortfolio() {
   current.pfType = current.pfType || "AL";
   $("#view").innerHTML = `<div class="kpis" id="pfk">${["Toplam değer", "Günlük K/Z", "Toplam K/Z", "Toplam maliyet"].map((l) => `<div class="kpi"><span class="sub">${l}</span><span class="kv0 m">—</span></div>`).join("")}</div>
     <div class="pfg">
+      <div class="pfmain">
       <section class="pn pfpos" aria-label="Pozisyonlar"><div id="pf"><div class="empty">yükleniyor…</div></div></section>
+    <section class="pn pfperf" aria-labelledby="pfpt"><div class="ph"><h2 class="h2" id="pfpt">PERFORMANS</h2>
+        <span class="sub">Bugünkü pozisyonlar dönem başından beri tutulsaydı · BIST 100, dolar, altın ve enflasyonla karşılaştırma</span><span class="fl"></span>
+        <div class="seg sm" role="group" aria-label="Birim" id="pfmode"></div>
+        <div class="seg sm" role="group" aria-label="Performans dönemi" id="pfper"></div></div>
+        <div class="pfpk" id="pfpk"></div>
+        <div class="pfsel" id="pfsel" hidden></div>
+        <div class="chart pfpc" id="pfpc"><div class="empty">yükleniyor…</div></div>
+        <div id="pfph"></div></section>
+      </div>
       <div class="pfside">
         <section class="pn" aria-labelledby="dgt"><div class="ph ph40"><h2 class="h2" id="dgt">DAĞILIM</h2></div><div id="pfalloc" class="pbody"><div class="sub">Portföy boş</div></div></section>
         <section class="pn" aria-labelledby="ikt"><div class="ph ph40"><h2 class="h2" id="ikt">İŞLEM KAYDET</h2></div>
@@ -497,15 +515,7 @@ function viewPortfolio() {
             <div class="sub" style="line-height:1.5">Aynı varlığı tekrar eklersen ortalama maliyet kendiliğinden hesaplanır. Fon fiyatları TEFAS'tan günde bir güncellenir. Veriler bu bilgisayardaki veriler.json dosyasında saklanır.</div>
           </form></section>
       </div>
-    </div>
-    <section class="pn pfperf" aria-labelledby="pfpt"><div class="ph"><h2 class="h2" id="pfpt">PERFORMANS</h2>
-      <span class="sub">Bugünkü pozisyonlar dönem başından beri tutulsaydı · BIST 100, dolar, altın ve enflasyonla karşılaştırma</span><span class="fl"></span>
-      <div class="seg sm" role="group" aria-label="Birim" id="pfmode"></div>
-      <div class="seg sm" role="group" aria-label="Performans dönemi" id="pfper"></div></div>
-      <div class="pfpk" id="pfpk"></div>
-      <div class="pfsel" id="pfsel" hidden></div>
-      <div class="chart pfpc" id="pfpc"><div class="empty">yükleniyor…</div></div>
-      <div id="pfph"></div></section>`;
+    </div>`;
   const setType = (t) => {
     current.pfType = t;
     const [sl, ql, price] = PF_TYPES[t] || PF_TYPES.AL;
@@ -913,16 +923,25 @@ async function run(text) {
       case "PETROL": case "BRENT": return go("kur", null, "BRENT");
       case "WTI": return go("kur", null, "WTI");
       case "XU100": case "XU030": case "BIST": case "BIST100": return showChart("index", cmd === "XU030" ? "XU030" : "XU100", cmd === "XU030" ? "BIST 30" : "BIST 100");
-      case "YENILE": Object.keys(quoteCache).forEach((k) => delete quoteCache[k]); await loadStrip(); return go(current.view === "grafik" ? "ana" : current.view);
-      case "H": case "HISSE": if (!args[0]) throw new Error("Sembol yaz: H THYAO"); current.stockTab = "ozet"; return go("hisse", args[0]);
+      case "YENILE": deskPrices.clear(); deskData.clear(); Object.keys(quoteCache).forEach((k) => delete quoteCache[k]); await loadStrip(); return go(current.view === "grafik" ? "ana" : current.view);
+      case "H": case "HISSE": if (!args[0]) throw new Error("Sembol yaz: H THYAO"); return await openTyped(args[0], "ozet");
       case "PIYASA": case "HM": case "ISI": case "HARITA": return go("piyasa");
       case "TARAMA": case "EQS": current.screenTab = "temel"; return go("tarama");
       case "TEKNIK": case "SCAN": current.screenTab = "teknik"; return go("tarama");
-      case "KARSILASTIR": case "CMP": current.screenTab = "karsilastir"; if (args.length) current.cmpSyms = args.slice(0, 8); return go("tarama");
+      case "KARSILASTIR": case "CMP":
+        if (args.length) {
+          const { ok, error } = await checkSymbols([...new Set(args)].slice(0, 8), cmpKind);
+          if (error) toast(error, 7000, true);
+          if (!ok.length) return;
+          current.cmpSyms = ok;
+        }
+        current.screenTab = "karsilastir";
+        return go("tarama");
       case "ALARMLAR": return go("alarmlar");
       case "ALARM": {
         if (!args[0]) return go("alarmlar");
         const sym = args[0], rest = parts.slice(2).join("").replace(/\s/g, "");
+        await requireSymbol(sym, cmpKind);
         let cond = null, val = null;
         if (/^%/.test(rest) || /%$/.test(rest)) { cond = "move"; val = parseNum(rest.replace(/%/g, "")); }
         else if (/^[>≥]/.test(rest)) { cond = "above"; val = parseNum(rest.slice(1)); }
@@ -949,15 +968,22 @@ async function run(text) {
         const tab = { MALI: "mali", FA: "mali", ANALIST: "analist", ANR: "analist", TEMETTU: "temettu", DVD: "temettu", ORTAKLIK: "ortaklik", NOT: "not", NOTLAR: "not" }[cmd];
         const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
         if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
-        current.stockTab = tab;
-        return go("hisse", sym);
+        return await openTyped(sym, tab);
       }
       case "EKLE": {
         if (!args.length) throw new Error("Örnek: EKLE THYAO ASELS");
-        const added = args.filter((s) => !state.watchlist.includes(s));
-        state.watchlist.push(...added);
-        await saveState();
-        toast(added.length ? added.join(", ") + " listeye eklendi" : "Zaten listede");
+        const list = state.active_watchlist, fresh = [...new Set(args)].filter((s) => !state.watchlist.includes(s));
+        if (!fresh.length) return toast("Zaten listede");
+        const { ok, error } = await checkSymbols(fresh);
+        // Kontrol sürerken liste değişmiş olabilir: komut verilen listeye eklenir
+        const target = list === state.active_watchlist ? state.watchlist : state.watchlists[list];
+        if (!target) throw new Error("Liste artık yok, eklenmedi");
+        const added = ok.filter((s) => !target.includes(s));
+        if (added.length) { target.push(...added); await saveState(); }
+        const done = added.length ? added.join(", ") + " listeye eklendi" : "";
+        if (error) toast([done, error].filter(Boolean).join("\n"), 7000, true);
+        else toast(done || "Zaten listede");
+        if (!added.length) return;
         if (current.view === "ana") renderWatchlist();
         return;
       }
@@ -972,7 +998,9 @@ async function run(text) {
         const type = cmd === "FONAL" ? "fund" : "stock";
         const [s, q, c] = [args[0], parseTrNum(parts[2], { qty: true }), parseNum(parts[3])]; // "1.000" adet = bin
         if (!s || !(q > 0) || !(c > 0)) throw new Error(type === "fund" ? "Örnek: FONAL AFA 1000 1,23  (fon kodu adet birim maliyet)" : "Örnek: AL THYAO 100 285,50  (sembol adet maliyet)");
-        const ex = state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === type);
+        const held = () => state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === type);
+        if (!held()) await requireSymbol(s, () => ({ kind: type, sym: s }));
+        const ex = held(); // kontrol sürerken değişmiş olabilir
         if (ex) { ex.cost = ex.cost + q * c; ex.qty += q; } else state.portfolio.push({ symbol: s, qty: q, cost: q * c, type });
         // cost alanı toplam maliyettir; ekranda ortalama = cost / qty
         await saveState();
@@ -993,10 +1021,18 @@ async function run(text) {
         await saveState();
         return go("portfoy");
       }
+      case "MASA": {
+        go("masa");
+        if (args[0]) deskSelect(args[0]);
+        return;
+      }
       case "COKLU": case "GRID": {
         if (args.length) {
+          const asked = args.slice(0, 4), { ok, error } = await checkSymbols([...new Set(asked)], quadSym);
+          if (error) toast(error, 7000, true);
+          if (!ok.length) return;
           const cur = loadQuadSyms();
-          args.slice(0, 4).forEach((s, i) => (cur[i] = s));
+          asked.forEach((s, i) => { if (ok.includes(s)) cur[i] = s; }); // olmayan kodun yerinde eski grafik kalır
           saveQuadSyms(cur);
         }
         return go("coklu");
@@ -1004,14 +1040,12 @@ async function run(text) {
       case "AI": case "YORUMLA": {
         const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
         if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
-        current.stockTab = "ai"; // yorum otomatik başlamaz: ücretli olduğu için Yorumla düğmesi beklenir
-        return go("hisse", sym);
+        return await openTyped(sym, "ai"); // yorum otomatik başlamaz: ücretli olduğu için Yorumla düğmesi beklenir
       }
       case "SEKTOR": case "RAKIP": {
         const sym = args[0] || (current.view === "hisse" ? current.symbol : null);
         if (!sym) throw new Error(`Sembol yaz: ${parts[0]} THYAO`);
-        current.stockTab = "sektor";
-        return go("hisse", sym);
+        return await openTyped(sym, "sektor");
       }
       case "TEMETTUTAKVIM": case "SERMAYE": case "BEDELSIZ": {
         current.calMode = "kurumsal";
@@ -1024,10 +1058,10 @@ async function run(text) {
         return go("ana");
       }
       default:
-        if (/^[A-Z0-9]{3,6}$/.test(cmd) && !args.length) return go("hisse", cmd);
+        if (/^[A-Z0-9]{3,6}$/.test(cmd) && !args.length) return await openTyped(cmd);
         throw new Error(`"${raw}" anlaşılmadı. YARDIM yaz.`);
     }
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message, e.symbol ? 7000 : 3500, !!e.symbol); }
 }
 
 // ---------------------------------------------------------------- komut çubuğu ve öneriler
@@ -1044,6 +1078,7 @@ const COMMANDS = [
   ["ALARM", ["SEMBOL", "KOŞUL"], "Fiyat ya da günlük hareket alarmı kurar", "ALARM THYAO > 320", 2],
   ["KARŞILAŞTIR", ["SEMBOL…"], "Yüzde getiri grafiği; hisse, endeks, kur ve emtia", "KARŞILAŞTIR THYAO PGSUS XU100 USD", 0],
   ["ÇOKLU", ["SEMBOL…"], "2×2 çoklu grafik ekranını açar (isteğe bağlı 4 sembol)", "ÇOKLU THYAO ASELS XU100 XBANK", 0],
+  ["MASA", ["SEMBOL"], "Çalışma Masası'nı açar (isteğe bağlı sembolle)", "MASA THYAO", 0],
   ["LİSTE", ["AD"], "Belirtilen izleme listesine geçer (yoksa oluşturur)", "LİSTE Temettü", 1],
   ["H", ["SEMBOL"], "Hisse sayfasını açar (sembolü tek başına yazmak da olur)", "H THYAO", 1],
   ["MALİ", ["SEMBOL"], "Mali tablolar (₺ / $) ve marjlar sekmesini açar", "MALİ ASELS", "h"],
@@ -1257,7 +1292,7 @@ document.addEventListener("keydown", (e) => {
   if (document.body.classList.contains("locked")) return;
   if (document.activeElement.tagName === "INPUT") return;
   if (e.key === "/" || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); input.focus(); }
-  else if (e.key === "Escape" && current.view !== "ana") go("ana");
+  else if (e.key === "Escape" && current.view !== "ana" && current.view !== "masa") go("ana"); // masada Esc: işlemi iptal et / tam ekrandan çık
 });
 $("#nav").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b) go(b.dataset.v); };
 
@@ -1289,7 +1324,7 @@ async function checkUpdate() {
   loadStrip();
   const h = location.hash.slice(1);
   if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
-  else go(["portfoy", "kur", "makro", "yardim", "piyasa", "coklu", "tarama", "alarmlar", "fonlar", "takvim"].includes(h) ? h : "ana");
+  else go(["portfoy", "kur", "makro", "yardim", "piyasa", "masa", "coklu", "tarama", "alarmlar", "fonlar", "takvim"].includes(h) ? h : "ana");
   pollAlertEvents(true);
   setTimeout(checkUpdate, 4000); // açılışı yavaşlatmasın
   // Tarayıcının geri/ileri düğmeleri ve adres çubuğu
@@ -1298,7 +1333,7 @@ async function checkUpdate() {
     const now = current.view === "hisse" ? "hisse/" + current.symbol : current.view;
     if (h === now) return;
     if (h.startsWith("hisse/")) go("hisse", h.split("/")[1]);
-    else if (["ana", "portfoy", "kur", "makro", "yardim", "piyasa", "coklu", "tarama", "alarmlar", "fonlar", "takvim"].includes(h)) go(h);
+    else if (["ana", "portfoy", "kur", "makro", "yardim", "piyasa", "masa", "coklu", "tarama", "alarmlar", "fonlar", "takvim"].includes(h)) go(h);
   });
   // Dakikalık yenileme; pencere gizli/simge durumundayken boşuna istek atılmaz, geri gelince hemen yenilenir
   let lastTick = Date.now();
@@ -1306,9 +1341,10 @@ async function checkUpdate() {
     lastTick = Date.now();
     loadStrip();
     pollAlertEvents(false);
-    if (current.view === "ana") { renderWatchlist(); refreshPanelHeads(); }
+    if (current.view === "ana") { renderHomeSummary(); renderWatchlist(); refreshPanelHeads(); }
     if (current.view === "piyasa") loadMarket(false);
     if (current.view === "portfoy") renderPortfolio();
+    if (current.view === "masa") deskTick();
   };
   setInterval(() => { if (!document.hidden) tick(); }, 60000);
   document.addEventListener("visibilitychange", async () => {
@@ -1317,6 +1353,7 @@ async function checkUpdate() {
       try { const s = await api("/api/state"); state = s; state.drawings = state.drawings || {}; if (typeof ensureWatchlists === "function") ensureWatchlists(); } catch {}
     }
     if (Date.now() - lastTick > 60000) tick();
+    else if (current.view === "masa") deskTick();
     else if (current.view === "ana") renderWatchlist();
     else if (current.view === "portfoy") { renderPortfolio(); renderPerf(); }
   });

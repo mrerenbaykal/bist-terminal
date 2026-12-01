@@ -427,8 +427,24 @@ function mountPortfolioExtras(computedRows) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    const { rows, errors } = parsePortfolioCsv(await file.text());
-    if (!rows.length) return toast(errors[0] || "CSV'de geçerli satır yok (Örnek: THYAO;100;285,50)", 8000);
+    const parsed = parsePortfolioCsv(await file.text()), errors = parsed.errors;
+    if (!parsed.rows.length) return toast(errors[0] || "CSV'de geçerli satır yok (Örnek: THYAO;100;285,50)", 8000);
+    // Portföyde zaten olanlar kontrol edilmez: "Değiştir" seçilince var olan pozisyon kaybolmasın
+    const rowKey = (r) => (r.type || "stock") + ":" + r.symbol, held = new Set(state.portfolio.map(rowKey));
+    const fresh = parsed.rows.filter((r) => !held.has(rowKey(r)));
+    if (fresh.length) toast(`${fresh.length} sembol kontrol ediliyor…`, 60000);
+    const checked = await Promise.all(["stock", "fund"].map((kind) =>
+      symbolRows(fresh.filter((r) => (r.type || "stock") === kind).map((r) => r.symbol), (s) => ({ kind, sym: s }))));
+    const bad = checked.flat().filter((r) => r.status !== "ok");
+    if (fresh.length) $("#toast").style.display = "none";
+    if (bad.some((r) => r.status !== "missing")) { // yarım dosya yüklenmesin
+      return toast(symbolProblems(bad.filter((r) => r.status !== "missing"), "dosya yüklenmedi ve portföy değişmedi"), 9000, true);
+    }
+    const gone = new Set(bad.map((r) => r.kind + ":" + r.symbol));
+    const rows = parsed.rows.filter((r) => !gone.has(rowKey(r)));
+    errors.push(...bad.map((r) => `${r.symbol}: böyle bir ${SYM_NOUN[r.kind][0]} yok`));
+    if (bad.length) toast(symbolProblems(bad, rows.length ? "alınmayacak" : "portföy değişmedi"), 9000, true);
+    if (!rows.length) return;
     const num4 = (v) => fmt(v, v % 1 ? 4 : 0);
     const choice = await askDialog("CSV içe aktar", `<p>${rows.length} varlık okundu. Sayıları kontrol et:</p>
       <div class="dlg-t"><table class="t"><thead><tr><th scope="col">Varlık</th><th scope="col">Adet</th><th scope="col">Birim maliyet</th><th scope="col">Toplam</th></tr></thead><tbody>${rows.map((r) =>
@@ -531,6 +547,7 @@ function saveQuadSyms(arr) {
   current.quadSyms = arr;
   try { localStorage.setItem("eb-coklu-semboller", JSON.stringify(arr)); } catch {}
 }
+const quadSym = (s) => ({ kind: quadKind(s), sym: s });
 function quadKind(sym) {
   return /^X[A-Z0-9]{4}$/.test(sym) ? "index" : "stock";
 }
@@ -596,12 +613,18 @@ function viewMultiChart() {
   syms.slice(0, count).forEach((s, i) => mountCell(i, s));
 
   document.querySelectorAll(".mgsym").forEach((inp) => {
-    inp.onkeydown = (e) => {
-      if (e.key !== "Enter") return;
+    inp.onkeydown = async (e) => {
+      if (e.key !== "Enter" || inp.disabled) return;
       e.preventDefault();
       const idx = +inp.dataset.idx;
       const val = norm(inp.value.trim()).replace(/\.IS$/, "");
       if (!val) return;
+      inp.disabled = true;
+      const { error } = await checkSymbols([val], quadSym);
+      if (error) toast(error, 7000, true);
+      if (!inp.isConnected) return;
+      inp.disabled = false;
+      if (error) { inp.value = syms[idx]; inp.focus(); return; } // eski grafik kalır
       inp.value = val;
       syms[idx] = val;
       saveQuadSyms(syms);

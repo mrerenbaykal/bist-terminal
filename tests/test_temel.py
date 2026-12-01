@@ -6,14 +6,18 @@ tests/veri içindeki dosyalar İş Yatırım'dan 30.11.2026'da alınmış gerçe
 """
 
 import asyncio
+import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from datetime import date
 from unittest import mock
 from pathlib import Path
@@ -31,6 +35,7 @@ import logolar  # noqa: E402
 import mali  # noqa: E402
 import pandas as pd  # noqa: E402
 import paths  # noqa: E402
+import semboller  # noqa: E402
 import server  # noqa: E402
 import temettu  # noqa: E402
 import yapay_zeka  # noqa: E402
@@ -590,13 +595,127 @@ class NoticeTests(unittest.TestCase):
             started.set()
             raise SystemExit  # döngüyü bitir
 
-        with mock.patch.object(server, "check_alerts", check):
+        with mock.patch.object(server, "traded_symbols"), mock.patch.object(server, "check_alerts", check):
             t = threading.Thread(target=server.alert_loop, daemon=True)
             t.start()
             self.assertFalse(started.wait(0.2))
             server.notice_accepted.set()
             self.assertTrue(started.wait(2))
             t.join(2)
+
+
+class SymbolTests(unittest.TestCase):
+    """Olmayan sembol eklenmez; kaynağa ulaşılamadığında gerçek bir hisseye "yok" denmez."""
+
+    CODES = frozenset({"THYAO", "GLDTR"})
+
+    def setUp(self) -> None:
+        core.clear_cache()
+        self.c = TestClient(server.app)
+
+    def status(self, symbol: str, listed=(CODES, 5.0), yahoo=False, kind: str = "stock") -> str:
+        def result(value):
+            return mock.Mock(side_effect=value) if isinstance(value, Exception) else mock.Mock(return_value=value)
+        with mock.patch.object(core, "traded_symbols", result(listed)), mock.patch.object(semboller, "yahoo_has", result(yahoo)):
+            return semboller.check(symbol, kind, None)
+
+    def test_missing_needs_both_sources(self) -> None:
+        down = OSError("bağlantı yok")
+        self.assertEqual(self.status("THYAO", yahoo=down), "ok")
+        self.assertEqual(self.status("GLDTR"), "ok")  # borsa fonu: KAP listesinde yok
+        self.assertEqual(self.status("ISATR", yahoo=True), "ok")  # yalnızca Yahoo'da var
+        self.assertEqual(self.status("YOKBO"), "missing")
+        self.assertEqual(self.status("YOKBO", yahoo=down), "unknown")
+        self.assertEqual(self.status("YOKBO", listed=down), "unknown")
+        self.assertEqual(self.status("YENIX", listed=(self.CODES, 99999.0)), "unknown")  # eski liste: yeni halka arz olabilir
+        self.assertEqual(self.status("THYAO", listed=down, yahoo=True), "ok")
+        for bad in ("", "A", "<b>", "THYAO/..", "ÇOK"):
+            self.assertEqual(self.status(bad, yahoo=True), "missing", bad)
+
+    def test_index_and_fx(self) -> None:
+        self.assertEqual(self.status("XU100", kind="index", yahoo=OSError()), "ok")
+        self.assertEqual(self.status("XYOK1", kind="index"), "missing")
+        self.assertEqual(self.status("XYOK1", kind="index", yahoo=OSError()), "unknown")
+        self.assertEqual(self.status("THYAO", kind="index"), "missing")
+        self.assertEqual((self.status("USD", kind="fx"), self.status("YOK", kind="fx")), ("ok", "missing"))
+
+    def test_fund(self) -> None:
+        class DataNotAvailableError(Exception):
+            pass
+
+        def fund(error=None):
+            return semboller.check("AFA", "fund", mock.Mock(side_effect=error, return_value={"price": 1}))
+        self.assertEqual((fund(), fund(DataNotAvailableError("yok")), fund(OSError("kesik"))), ("ok", "missing", "unknown"))
+
+    def test_yahoo_only_explicit_not_found_means_missing(self) -> None:
+        def http(code: int, body: bytes):
+            return urllib.error.HTTPError("u", code, "", {}, io.BytesIO(body))
+        nf = b'{"chart":{"result":null,"error":{"code":"Not Found","description":"No data"}}}'
+        with mock.patch.object(semboller.urllib.request, "urlopen", side_effect=http(404, nf)):
+            self.assertFalse(semboller.yahoo_has("YOKBO"))
+        for i, err in enumerate((http(429, b"Too Many"), http(404, b"<html>"), http(500, nf), TimeoutError())):
+            with mock.patch.object(semboller.urllib.request, "urlopen", side_effect=err):
+                with self.assertRaises(Exception):
+                    semboller.yahoo_has(f"HATA{i}")
+
+    def test_incomplete_list_is_rejected(self) -> None:
+        def reply(n: int, total: int):
+            body = json.dumps({"totalCount": total, "data": [{"s": f"BIST:K{i}", "d": [f"K{i}"]} for i in range(n)]}).encode()
+            return mock.patch.object(core.urllib.request, "urlopen", return_value=io.BytesIO(body))
+        with mock.patch.object(core, "_disk_get", return_value=None), mock.patch.object(core, "_disk_put"), \
+                mock.patch.dict(core._codes, {"t": 0.0, "set": frozenset(), "retry": 0.0}):
+            for n, total in ((10, 10), (400, 649)):
+                core._codes["retry"] = 0.0
+                with reply(n, total), self.assertRaises(RuntimeError):
+                    core.traded_symbols()
+            core._codes["retry"] = 0.0
+            self.assertFalse(core.tv_lacks("YOKBO"))  # liste yüklenmeden hiçbir sembol elenmez
+            with reply(400, 400):
+                codes, age = core.traded_symbols()
+            self.assertEqual((len(codes), age < 5), (400, True))
+            self.assertEqual([core.tv_lacks(s) for s in ("K1", "YOKBO", "XU100", "XTM25")], [False, True, False, False])
+
+    def test_unknown_code_does_not_hit_tradingview(self) -> None:
+        with mock.patch.object(core, "tv_lacks", lambda s: s == "YOKBO"), mock.patch.object(core.bp, "Ticker") as tv, \
+                mock.patch.object(core, "yahoo_quote", side_effect=RuntimeError("yok")):
+            before = dict(core._tv)
+            for _ in range(5):
+                self.assertIn("error", core.stock_quote("YOKBO"))
+            tv.assert_not_called()
+            self.assertEqual(core._tv, before)  # fiyat kaynağı kapanmadı
+
+    def test_unknown_code_history_does_not_hit_tradingview(self) -> None:
+        with mock.patch.object(core, "tv_lacks", lambda s: s == "YOKBO"), mock.patch.object(core, "yf", None), \
+                mock.patch.object(core, "_tv_history", return_value="veri") as tv:
+            before = dict(core._tv)
+            for _ in range(5):
+                with self.assertRaises(core.NoData):
+                    core.price_df("stock", "YOKBO", "1y", "1d")
+            tv.assert_not_called()
+            self.assertEqual(core._tv, before)
+            self.assertEqual(core.price_df("stock", "THYAO", "1y", "1d"), "veri")
+            self.assertEqual(core.price_df("index", "YOKBO", "1y", "1d"), "veri")  # listede endeks yok, elenmez
+
+    def test_alert_is_not_saved_for_missing_or_unverified_symbol(self) -> None:
+        server.write_json(server.ALERT_FILE, {"alerts": [], "events": []})
+        body = {"symbol": "YOKBO", "cond": "above", "value": 1}
+        for status, code, text in (("missing", 404, "böyle bir kağıt yok"), ("unknown", 503, "kontrol edilemedi")):
+            with mock.patch.object(semboller, "check", return_value=status):
+                r = self.c.post("/api/alerts", json=body)
+            self.assertEqual(r.status_code, code)
+            self.assertIn(text, r.json()["detail"])
+        self.assertEqual(server.load_alerts()["alerts"], [])
+        with mock.patch.object(semboller, "check", return_value="ok"), mock.patch.object(server.pool, "submit"):
+            self.assertEqual(self.c.post("/api/alerts", json={**body, "symbol": "thyao"}).json()["symbol"], "THYAO")
+        self.assertEqual(len(server.load_alerts()["alerts"]), 1)
+
+    def test_check_endpoint(self) -> None:
+        with mock.patch.object(semboller, "check", lambda s, k, f: "missing" if s == "YOKBO" else "ok"):
+            rows = self.c.get("/api/symbols/check?symbols=thyao,YOKBO,THYAO,XU100").json()
+            self.assertEqual([(r["symbol"], r["kind"], r["status"]) for r in rows],
+                             [("THYAO", "stock", "ok"), ("YOKBO", "stock", "missing"), ("XU100", "index", "ok")])
+            self.assertEqual(self.c.get("/api/symbols/check?kind=fx&symbols=gram-altin").json()[0]["symbol"], "gram-altin")
+            self.assertEqual(self.c.get("/api/symbols/check?symbols=" + ",".join(f"S{i}" for i in range(301))).status_code, 400)
 
 
 class NotificationTests(unittest.TestCase):
@@ -675,6 +794,67 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(c.get("/api/logo/YOKBU").status_code, 404)
             r = c.get("/api/logo/BOZUK")
             self.assertEqual((r.status_code, r.headers["cache-control"]), (503, "no-store"))  # geçici hata saklanmaz
+
+
+class DeskTests(unittest.TestCase):
+    """Çalışma Masası düzeni bütün durumla birlikte kaydedilir: sunucu düzeni reddederse portföy de kaydedilemez."""
+
+    BASE = {"watchlist": ["THYAO"], "portfolio": []}
+
+    @staticmethod
+    def desk(**kw) -> dict:
+        panel = {"type": "grafik", "linked": True, "symbol": "THYAO", "period": "6mo"}
+        layout = {"name": "Günlük", "shape": "klasik", "symbol": "THYAO", "ratios": [0.24, 0.66, 0.68, 0.5], "panels": [panel] * 5}
+        return {"active": 0, "layouts": [{**layout, **kw}]}
+
+    def setUp(self) -> None:
+        self.c = TestClient(server.app)
+        server.write_json(server.STATE_FILE, self.BASE)
+
+    def test_saved_and_restored_from_backup(self) -> None:
+        self.assertIsNone(self.c.get("/api/state").json().get("desk"))
+        desk = self.desk(name="Benim düzenim")
+        self.assertEqual(self.c.put("/api/state", json={**self.BASE, "desk": desk}).status_code, 200)
+        self.assertEqual(self.c.get("/api/state").json()["desk"], desk)
+        backup = self.c.get("/api/backup").json()
+        server.write_json(server.STATE_FILE, self.BASE)
+        self.assertEqual(self.c.post("/api/backup/restore", json=backup).status_code, 200)
+        self.assertEqual(self.c.get("/api/state").json()["desk"], desk)
+
+    def test_old_backup_without_desk(self) -> None:
+        self.assertEqual(self.c.post("/api/backup/restore", json=self.BASE).status_code, 200)
+        self.assertIsNone(self.c.get("/api/state").json()["desk"])
+
+    def test_invalid_desk_is_rejected(self) -> None:
+        for bad in ({"shape": "yok"}, {"ratios": [0.5]}, {"ratios": [0.5, 0.5, 0.5, 2]}, {"panels": []}, {"name": ""}):
+            r = self.c.put("/api/state", json={**self.BASE, "desk": self.desk(**bad)})
+            self.assertEqual(r.status_code, 422, bad)
+        self.assertEqual(json.loads(server.STATE_FILE.read_text("utf-8")), self.BASE)
+
+    @unittest.skipUnless(shutil.which("node"), "node gerekir")
+    def test_frontend_layouts_are_accepted(self) -> None:
+        """masa.js'in ürettiği varsayılan, düzeltilmiş ve uç değerli düzenlerin hepsini sunucu kabul eder."""
+        js = """
+        const fs = require("fs"), vm = require("vm");
+        const ctx = { document: { addEventListener() {} }, window: { addEventListener() {} } };
+        vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync(process.argv[1], "utf8") + "\\nthis.o = { defaultDesk, normDesk, DESK_SHAPES, DESK_TYPES, DESK_PERIODS, deskSetRatio };", ctx);
+        const o = ctx.o, out = [o.defaultDesk(), o.normDesk(null), o.normDesk({ active: 1.5, layouts: Array(12).fill({ name: "😀".repeat(40), symbol: "x".repeat(50), panels: [] }) })];
+        for (const shape of Object.keys(o.DESK_SHAPES)) for (let i = 0; i < 4; i++) for (const v of [0, 1]) {
+          const d = o.defaultDesk();
+          Object.assign(d.layouts[0], { shape, ratios: o.deskSetRatio(shape, o.DESK_SHAPES[shape].ratios, i, v) });
+          out.push(d);
+        }
+        for (const type of o.DESK_TYPES) { const d = o.defaultDesk(); d.layouts[0].panels[0].type = type; out.push(d); }
+        for (const period of o.DESK_PERIODS) { const d = o.defaultDesk(); d.layouts[0].panels[0].period = period; out.push(d); }
+        console.log(JSON.stringify(out));
+        """
+        res = subprocess.run(["node", "-e", js, str(ROOT / "static" / "masa.js")], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        desks = json.loads(res.stdout)
+        self.assertGreater(len(desks), 40)
+        for d in desks:
+            self.assertEqual(server.Desk.model_validate(d).model_dump(), d)
 
 
 class HomePanelTests(unittest.TestCase):

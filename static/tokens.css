@@ -2,7 +2,8 @@
    Koyu tema varsayılan: <html data-tema="koyu">   Açık tema: <html data-tema="acik">
    Yazı tipleri: Inter (arayüz), JetBrains Mono (sayılar, panel başlıkları)
    https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap
-   Ana renk: #008000 (--accent). Hisse kodları (--accentText) soluk, yükseliş (--up) parlak yeşildir; ikisi karışmamalı.
+   Tema: yeni 100 dolarlık banknot. Mürekkep siyahı zemin, banknot yeşili (accent), şerit mavisi (masa, yalnızca Çalışma Masası).
+   Hisse kodları (accentText) soluk, yükseliş (up) parlak yeşildir; ikisi karışmamalı.
    Kural: bileşenler renkleri yalnızca var(--ad) ile alır; sabit renk yazılmaz. */
 
 :root,
@@ -10,32 +11,35 @@
   color-scheme: dark;
   --font-ui: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-num: 'JetBrains Mono', ui-monospace, Menlo, monospace;
-  --bg: #071407;
-  --bar: #071407;
-  --bar2: #0A1A0A;
-  --panel: #0D200D;
-  --panel2: #132C13;
-  --seg: #1F4420;
-  --line: #1B3A1C;
-  --line2: #2F5A31;
-  --grid: #142B15;
-  --track: #27492A;
-  --text: #EAF4EA;
-  --text2: #B3C9B3;
-  --text3: #8FAA8F;
-  --accent: #008000;
-  --accentText: #C3DDB4;
-  --accentBg: rgba(0,128,0,0.28);
-  --onAccent: #FFFFFF;
-  --onLine: #071407;
-  --up: #2BE070;
-  --down: #FF736A;
-  --upBg: rgba(43,224,112,0.13);
-  --downBg: rgba(255,115,106,0.14);
+  --bg: #0D1214;
+  --bar: #0D1214;
+  --bar2: #11181B;
+  --panel: #151D20;
+  --panel2: #1B2529;
+  --seg: #2A383D;
+  --line: #26343A;
+  --line2: #40535B;
+  --grid: #1D282C;
+  --track: #33454C;
+  --text: #EAF1F0;
+  --text2: #B4C2C1;
+  --text3: #8D9E9F;
+  --accent: #7FB38A;
+  --accentText: #C9DCCB;
+  --accentBg: rgba(127,179,138,0.16);
+  --onAccent: #0C1F12;
+  --onLine: #0D1214;
+  --masa: #4FA3D9;
+  --masaBg: rgba(79,163,217,0.16);
+  --onMasa: #04192A;
+  --up: #35D982;
+  --down: #FF7A70;
+  --upBg: rgba(53,217,130,0.13);
+  --downBg: rgba(255,122,112,0.14);
   --blue: #5B9BF8;
   --link: #7FB0FF;
   --orange: #E8892B;
-  --gray: #9DB09D;
+  --gray: #9AABAD;
   --teal: #2FB9AC;
   --gold: #E0B73C;
   --goldBg: rgba(224,183,60,0.15);
@@ -43,32 +47,35 @@
 
 [data-tema="acik"] {
   color-scheme: light;
-  --bg: #F0F6F0;
+  --bg: #F0F5F3;
   --bar: #FFFFFF;
-  --bar2: #F7FBF7;
+  --bar2: #F7FAF9;
   --panel: #FFFFFF;
-  --panel2: #F2F8F2;
+  --panel2: #F2F7F5;
   --seg: #FFFFFF;
-  --line: #DAE8DA;
-  --line2: #BFD5BF;
-  --grid: #E8F1E8;
-  --track: #D2E3D2;
-  --text: #102010;
-  --text2: #3F543F;
-  --text3: #566856;
-  --accent: #008000;
-  --accentText: #2F4A2F;
-  --accentBg: rgba(0,128,0,0.12);
+  --line: #D9E4E0;
+  --line2: #BCCDC7;
+  --grid: #E7EFEC;
+  --track: #D0DED9;
+  --text: #12201F;
+  --text2: #42524F;
+  --text3: #566866;
+  --accent: #2F7044;
+  --accentText: #35503C;
+  --accentBg: rgba(47,112,68,0.12);
   --onAccent: #FFFFFF;
   --onLine: #FFFFFF;
-  --up: #007A33;
+  --masa: #1C6699;
+  --masaBg: rgba(28,102,153,0.12);
+  --onMasa: #FFFFFF;
+  --up: #0A7A3B;
   --down: #C02B2A;
-  --upBg: rgba(0,122,51,0.10);
+  --upBg: rgba(10,122,59,0.10);
   --downBg: rgba(192,43,42,0.10);
   --blue: #1F6FD8;
   --link: #1F5FC4;
   --orange: #C46A12;
-  --gray: #667866;
+  --gray: #667876;
   --teal: #0B7A72;
   --gold: #7F5F00;
   --goldBg: rgba(160,120,0,0.13);

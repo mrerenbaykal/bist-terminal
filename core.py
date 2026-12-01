@@ -28,6 +28,7 @@ import json
 import math
 import threading
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
@@ -258,6 +259,44 @@ def tv_fail(source: str, e: Exception) -> None:
 
 
 # --------------------------------------------------------------------------
+# İşlem gören BIST kodları (hisseler ve borsa fonları), TradingView'den tek istekte
+# --------------------------------------------------------------------------
+_codes: dict[str, Any] = {"t": 0.0, "set": frozenset(), "retry": 0.0}
+
+
+def traded_symbols(max_age: float = 6 * 3600) -> tuple[frozenset[str], float]:
+    """(kodlar, listenin yaşı - saniye). Kaynağa ulaşılamazsa eldeki eski liste döner; yaşına bakılmalıdır."""
+    def load() -> dict[str, Any]:
+        if time.time() < _codes["retry"]:
+            raise RuntimeError("BIST sembol listesi az önce alınamadı")
+        try:
+            body = json.dumps({"columns": ["name"], "range": [0, 5000]}).encode()
+            req = urllib.request.Request("https://scanner.tradingview.com/turkey/scan", data=body,
+                                         headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = json.load(r)
+            codes = sorted({x["d"][0] for x in data["data"] if x["s"].startswith("BIST:")})
+            if len(codes) < 300 or len(data["data"]) < data["totalCount"]:
+                raise RuntimeError(f"BIST sembol listesi eksik geldi ({len(codes)})")
+        except Exception:
+            _codes["retry"] = time.time() + 30  # kaynak kapalıyken her kontrol yeniden beklemesin
+            raise
+        return {"t": time.time(), "codes": codes}
+
+    got = cached("bist_kodlari", max_age, load, persist=True)
+    if got["t"] != _codes["t"]:
+        _codes.update(t=got["t"], set=frozenset(got["codes"]))
+    return _codes["set"], time.time() - got["t"]
+
+
+def tv_lacks(symbol: str) -> bool:
+    """Güncel TradingView listesinde olmadığı kesin mi? İstek atmaz; liste henüz yüklenmediyse False.
+    Olmayan kod TradingView'de ~10 sn bekletir ve hata sayılıp fiyat kaynağını herkes için kapatabilir."""
+    return (time.time() - _codes["t"] < 24 * 3600 and symbol not in _codes["set"]
+            and symbol not in INDEX_NAMES and not (len(symbol) == 5 and symbol[0] == "X"))
+
+
+# --------------------------------------------------------------------------
 # Fiyatlar
 # --------------------------------------------------------------------------
 def yahoo_quote(yahoo_symbol: str) -> dict[str, Any]:
@@ -281,7 +320,7 @@ def yahoo_quote(yahoo_symbol: str) -> dict[str, Any]:
 
 def stock_quote(symbol: str) -> dict[str, Any]:
     def load():
-        if tv_available():
+        if tv_available() and not tv_lacks(symbol):
             try:
                 info = tv_call(lambda: bp.Ticker(symbol).info)
                 q = {
@@ -440,7 +479,8 @@ def price_df(kind: str, symbol: str, period: str, interval: str):
     """Hisse/endeks geçmişi: önce TradingView, olmazsa Yahoo. Grafik çizmeye yetecek veri (en az 2 nokta) yoksa
     NoData verir; eksik sonuç önbelleğe girmez, varsa eldeki son veri gösterilir."""
     sym = symbol.upper()
-    tried = tv_available()
+    lacks = kind == "stock" and tv_lacks(sym)  # olmayan kod TradingView'e sorulmaz (hata sayılıp kaynağı kapatırdı)
+    tried = tv_available() and not lacks
     if tried:
         try:
             return _tv_history(kind, sym, period, interval)
@@ -455,7 +495,7 @@ def price_df(kind: str, symbol: str, period: str, interval: str):
             note_error("Yahoo geçmiş", e)
     # Alt endekslerin çoğu Yahoo'da yok. TradingView geçici olarak kapatılmışsa süre dolmadan da arada bir denenir;
     # düzelmişse tv_ok() hepsi için yeniden açar. Kilit: bekleyen diğer grafikler bu denemenin sonucunu kullanır.
-    if not tried:
+    if not tried and not lacks:
         with _tv_probe_lock:
             if tv_available() or time.time() - _tv_probe["last"] >= TV_PROBE_EVERY:
                 _tv_probe["last"] = time.time()
