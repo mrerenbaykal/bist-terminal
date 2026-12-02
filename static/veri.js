@@ -23,6 +23,15 @@ function parseTrNum(text, { qty = false, dotDecimal = false } = {}) {
   return Number.isFinite(v) ? v : null;
 }
 
+// "5.11.2026", "05/11/2026" ya da "2026-11-05" -> "2026-11-05". Takvimde olmayan ya da belirsiz tarih null döner.
+function parseTrDate(text) {
+  const s = String(text ?? "").trim(), tr = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s), iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!tr && !iso) return null;
+  const [y, m, d] = (iso ? iso.slice(1) : [tr[3], tr[2], tr[1]]).map(Number), dt = new Date(Date.UTC(y, m - 1, d));
+  if (y < 1900 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 // Tek CSV satırı: tırnak içindeki ayraçlar ve çift tırnaklar korunur
 function splitCsvLine(line, sep) {
   const out = [];
@@ -91,4 +100,4 @@ function cleanListName(name) {
   return s && !RESERVED_NAMES.includes(s.toLowerCase()) ? s : null;
 }
 
-if (typeof module !== "undefined") module.exports = { parseTrNum, splitCsvLine, parsePortfolioCsv, mergePositions, findListName, cleanListName };
+if (typeof module !== "undefined") module.exports = { parseTrNum, parseTrDate, splitCsvLine, parsePortfolioCsv, mergePositions, findListName, cleanListName };

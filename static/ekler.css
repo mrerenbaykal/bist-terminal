@@ -74,3 +74,26 @@
 .pfd-col i { width: 60%; max-width: 34px; background: var(--blue); border-radius: 2px 2px 0 0; flex: 0 1 auto; }
 .pfd-col .sub { white-space: nowrap; }
 .pfd-n { margin: 0; padding: 10px 14px; line-height: 1.5; }
+
+/* İşlem geçmişi ve gerçek getiri */
+.pfreal, .pftrp { margin-top: 12px; }
+.pftrp .ph .btn2 { height: 30px; }
+.pfreal .chart.pfpc { height: 260px; }
+.pfi.pfi2 { grid-template-columns: 1fr 1fr; }
+.td-e { font-size: 12.5px; }
+.td-e:empty { display: none; }
+.td-f { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.td-f .in { width: 100%; }
+.td-f .in[readonly] { color: var(--text3); }
+.dlg .td-f .lb { margin-top: 0; }
+.t.pftr { min-width: 780px; }
+.pftr .l { text-align: left; }
+.pftr .ta { text-align: right; }
+.pftr .ta .lnkb { margin-right: 6px; font: 500 12.5px var(--font-ui); }
+.pftr small { color: inherit; font-size: 11.5px; }
+.tt { padding: 2px 7px; border-radius: 4px; background: var(--panel2); color: var(--text2); font: 600 12px var(--font-ui); }
+.tt-al { background: var(--upBg); color: var(--up); }
+.tt-sat { background: var(--downBg); color: var(--down); }
+.tt-bedelsiz { background: var(--goldBg); color: var(--gold); }
+.pfrx { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text2); }
+.pfrx ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.7; }

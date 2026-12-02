@@ -488,7 +488,8 @@ def price_df(kind: str, symbol: str, period: str, interval: str):
             tv_fail("TradingView geçmiş", e)
     if yf is not None:
         try:
-            df = yf.Ticker(f"{sym}.IS").history(period=period, interval=interval)
+            # auto_adjust kapalı: açıkken eski fiyatlar temettü kadar düşük gelir ve TradingView ile tutmaz
+            df = yf.Ticker(f"{sym}.IS").history(period=period, interval=interval, auto_adjust=False)
             if df is not None and "Close" in df.columns and df["Close"].count() >= 2:
                 return df
         except Exception as e:

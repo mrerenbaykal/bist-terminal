@@ -7,6 +7,7 @@ Veri kaynakları için core.py dosyasının başındaki listeye bakın.
 """
 
 import core  # noqa: F401  (sertifika ayarı her şeyden önce yapılsın)
+import copy
 import hashlib
 import json
 import numbers
@@ -24,7 +25,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Callable, Literal
 
 import borsapy as bp
 import pandas as pd
@@ -33,7 +34,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
 from core import (
     NoData, trim_period, tv_call,
@@ -45,6 +46,7 @@ from core import (
 
 import ai_saglayici
 import logolar
+import islemler
 import mali
 import semboller
 import temettu
@@ -400,7 +402,7 @@ def licenses():
     own = (BUNDLE_DIR / "LICENSE").read_text("utf-8")
     third = BUNDLE_DIR / "LISANSLAR.txt"
     return own + "\n\n" + (third.read_text("utf-8") if third.exists() else
-                           "Kütüphane lisansları indirilen uygulamada yer alır. Kaynak koddan çalışırken: "
+                           "Kütüphane ve yazı tipi lisansları indirilen uygulamada yer alır. Kaynak koddan çalışırken: "
                            "python paketleme/lisanslar.py\n")
 
 
@@ -1480,34 +1482,235 @@ class Desk(BaseModel):
     layouts: list[DeskLayout] = Field(min_length=1, max_length=8)
 
 
+TradeType = Literal["acilis", "al", "sat", "bedelsiz"]
+
+
+class TradeIn(BaseModel):
+    """Kullanıcının girdiği işlem (bkz. islemler.py). Yalnızca başlangıç pozisyonunun tarihi boş olabilir."""
+    type: TradeType
+    kind: Literal["stock", "fund"] = "stock"
+    symbol: str = Field(min_length=1, max_length=20)
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    qty: float = Field(gt=0, le=1e15, allow_inf_nan=False)
+    price: float = Field(0, ge=0, le=1e12, allow_inf_nan=False)
+    fee: float = Field(0, ge=0, le=1e12, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.date is not None:
+            date.fromisoformat(self.date)  # 2026-02-31 gibi olmayan tarihler
+        elif self.type != "acilis":
+            raise ValueError("tarih gerekli")
+        if self.type in ("al", "sat") and self.price <= 0:
+            raise ValueError("fiyat gerekli")
+        if self.type == "bedelsiz" and (self.kind != "stock" or self.price or self.fee):
+            raise ValueError("bedelsiz yalnızca hissede olur, fiyatı ve komisyonu yoktur")
+        return self
+
+
+class Trade(TradeIn):
+    id: str = Field(min_length=1, max_length=80)
+
+
 class State(BaseModel):
+    """Ekranın kaydettiği durum. portfolio ve transactions burada yoktur: yalnızca işlem adresleriyle değişir,
+    eski bilgiyle açık kalan bir pencere işlemlerin üzerine yazamaz."""
     desk: Desk | None = None  # None: masa henüz açılmadı, varsayılan düzenler kullanılır
     home_panels: list[HomePanel] = Field(default_factory=default_panels, max_length=6)
     watchlist: list[str]
     watchlists: dict[str, list[str]] = {}
     active_watchlist: str = "Ana Liste"
-    portfolio: list[dict[str, Any]]
     drawings: dict[str, list[dict[str, Any]]] = {}
     notes: dict[str, str] = {}
+
+
+def _read_state() -> dict[str, Any]:
+    """_state_lock alınmışken çağrılır. Dosya var ama okunamıyorsa hata verir: boş durumla üzerine yazılmasın."""
+    if not STATE_FILE.exists():
+        return copy.deepcopy(DEFAULT_STATE)
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("beklenmeyen biçim")
+    except (OSError, ValueError) as e:
+        note_error("Kayıt dosyası", e)
+        raise HTTPException(500, "Kayıtlı veriler okunamadı. Dosyaya dokunulmadı, hiçbir şey değiştirilmedi.")
+    return {**copy.deepcopy(DEFAULT_STATE), **data}
+
+
+def _trades(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Kayıtlı işlemler; işlem geçmişi henüz yoksa eldeki pozisyonlardan tarihsiz başlangıç pozisyonları."""
+    saved = state.get("transactions")
+    return saved if saved is not None else islemler.openings(state.get("portfolio") or [])
 
 
 @app.get("/api/state")
 def get_state():
     with _state_lock:
-        if STATE_FILE.exists():
-            try:
-                data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-                return {**DEFAULT_STATE, **data}
-            except Exception:
-                pass
-    return DEFAULT_STATE
+        state = _read_state()
+    return {**state, "transactions": _trades(state)}
 
 
 @app.put("/api/state")
 def put_state(state: State):
     with _state_lock:
-        write_json(STATE_FILE, state.model_dump())
+        old = _read_state()
+        keep = {k: old[k] for k in ("portfolio", "transactions") if k in old}
+        write_json(STATE_FILE, {**state.model_dump(), **keep})
     return {"ok": True}
+
+
+# ==========================================================================
+# Alım-satım geçmişi. Portföydeki adet ve maliyet her zaman işlemlerden hesaplanır (islemler.py).
+# ==========================================================================
+def _trade_view(state: dict[str, Any]) -> dict[str, Any]:
+    trades = _trades(state)
+    try:
+        sales = islemler.compute(trades)["sales"]
+    except islemler.TradeError as e:  # elle değiştirilmiş dosya: kayıtlar yine görünsün ve düzeltilebilsin
+        note_error("İşlem geçmişi", e)
+        return {"portfolio": state.get("portfolio") or [], "transactions": trades, "sales": [], "error": str(e)}
+    return {"portfolio": state.get("portfolio") or [], "transactions": trades, "sales": sales}
+
+
+def _change_trades(change: Callable[[list[dict[str, Any]]], list[dict[str, Any]]], backup: bool = False) -> dict[str, Any]:
+    """İşlemleri değiştirir, portföyü yeniden hesaplar ve ikisini birlikte kaydeder. Geçersizse hiçbir şey yazılmaz."""
+    with _state_lock:
+        state = _read_state()
+        first = state.get("transactions") is None and bool(state.get("portfolio"))
+    if backup or first:  # ilk geçişten ve toplu değişiklikten önce otomatik kopya
+        save_safety_copy()
+    with _state_lock:
+        state = _read_state()
+        trades = change(copy.deepcopy(_trades(state)))
+        if len(trades) > 20000:
+            raise HTTPException(400, "En fazla 20.000 işlem kaydedilebilir")
+        try:
+            state["portfolio"] = islemler.compute(trades)["positions"]
+        except islemler.TradeError as e:
+            raise HTTPException(400, f"{e}. Hiçbir şey değiştirilmedi.")
+        state["transactions"] = trades
+        write_json(STATE_FILE, state)
+        return _trade_view(state)
+
+
+def _clean_trade(t: TradeIn) -> dict[str, Any]:
+    if t.date and t.date > date.today().isoformat():
+        raise HTTPException(400, "İşlem tarihi gelecekte olamaz")
+    return {**t.model_dump(), "symbol": t.symbol.strip().upper()}
+
+
+def _require_tradable(t: dict[str, Any], known: list[dict[str, Any]]) -> None:
+    """Portföyde hiç olmamış sembol eklenmeden önce gerçekten var mı diye bakılır."""
+    if any(islemler.key_of(x) == islemler.key_of(t) for x in known):
+        return
+    status = semboller.check(t["symbol"], t["kind"], fund_info)
+    if status != "ok":
+        raise HTTPException(404 if status == "missing" else 503, semboller.problem(t["symbol"], t["kind"], status))
+
+
+@app.get("/api/trades")
+def get_trades():
+    with _state_lock:
+        state = _read_state()
+    return _trade_view(state)
+
+
+@app.post("/api/trades")
+def add_trade(body: TradeIn):
+    t = {"id": uuid.uuid4().hex, **_clean_trade(body)}
+    if t["type"] != "sat":
+        _require_tradable(t, get_state()["transactions"])
+    return _change_trades(lambda trades: [*trades, t])
+
+
+@app.put("/api/trades/{trade_id}")
+def edit_trade(trade_id: str, body: TradeIn):
+    t = {"id": trade_id, **_clean_trade(body)}
+    if t["type"] != "sat":
+        _require_tradable(t, get_state()["transactions"])
+
+    def change(trades):
+        if not any(x["id"] == trade_id for x in trades):
+            raise HTTPException(404, "İşlem bulunamadı; başka bir pencerede silinmiş olabilir")
+        return [t if x["id"] == trade_id else x for x in trades]
+    return _change_trades(change)
+
+
+@app.delete("/api/trades/{trade_id}")
+def delete_trade(trade_id: str):
+    def change(trades):
+        rest = [x for x in trades if x["id"] != trade_id]
+        if len(rest) == len(trades):
+            raise HTTPException(404, "İşlem bulunamadı; başka bir pencerede silinmiş olabilir")
+        return rest
+    return _change_trades(change)
+
+
+@app.delete("/api/positions/{kind}/{symbol}")
+def delete_position(kind: Literal["stock", "fund"], symbol: str):
+    """Yanlış eklenen varlığı bütün işlemleriyle siler. Satış değildir, kazanç hesabına girmez."""
+    def change(trades):
+        rest = [x for x in trades if islemler.key_of(x) != (kind, symbol)]
+        if len(rest) == len(trades):
+            raise HTTPException(404, f"{symbol} portföyde yok")
+        return rest
+    return _change_trades(change, backup=True)
+
+
+class ImportRow(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    qty: float = Field(gt=0, allow_inf_nan=False)
+    cost: float = Field(ge=0, allow_inf_nan=False)
+    type: Literal["stock", "fund"] = "stock"
+
+
+class PortfolioImport(BaseModel):
+    mode: Literal["ekle", "degistir"]
+    rows: list[ImportRow] = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/portfolio/import")
+def import_portfolio(body: PortfolioImport):
+    """CSV'de tarih yoktur: satırlar tarihsiz başlangıç pozisyonu olur. degistir, işlem geçmişinin yerine geçer."""
+    new = [{**t, "id": uuid.uuid4().hex} for t in islemler.openings(r.model_dump() for r in body.rows)]
+    return _change_trades(lambda trades: [*trades, *new] if body.mode == "ekle" else new, backup=True)
+
+
+def _daily_prices(kind: str, symbol: str, first: str) -> dict[str, float]:
+    """İlk işlem tarihinden bugüne günlük fiyatlar."""
+    age = (date.today() - date.fromisoformat(first)).days
+    period = "1y" if age < 350 else "5y"
+
+    def load():
+        pts = fund_history(symbol, period) if kind == "fund" else series(price_df(kind, symbol, period, "1d"))
+        if len(pts) < 2:
+            raise NoData(f"{symbol} geçmişi boş")
+        return pts
+
+    return _daily(cached(f"gunluk:{kind}:{symbol}:{period}", 900, load))
+
+
+@app.get("/api/portfolio/real")
+def real_performance():
+    """İşlem tarihlerine göre gerçek getiri (bkz. islemler.performance)."""
+    trades = get_state()["transactions"]
+    by_key: dict[Any, list[dict[str, Any]]] = {}
+    for t in trades:
+        by_key.setdefault(islemler.key_of(t), []).append(t)
+    dated = {k: min(t["date"] for t in ts) for k, ts in by_key.items() if all(t.get("date") for t in ts)}
+
+    def get(kind, symbol, first):
+        try:
+            return _daily_prices(kind, symbol, first)
+        except Exception as e:
+            note_error("Gerçek getiri fiyatları", e)
+            return {}
+
+    jobs = {k: pool.submit(get, k[0], k[1], first) for k, first in dated.items()}
+    bench = pool.submit(get, "index", "XU100", min(dated.values())) if dated else None
+    return islemler.performance(trades, {k: j.result() for k, j in jobs.items()}, bench.result() if bench else {},
+                                date.today().isoformat())
 
 
 # ==========================================================================
@@ -1700,6 +1903,7 @@ class BackupState(BaseModel):
     watchlists: dict[str, list[str]] = {}
     active_watchlist: str = "Ana Liste"
     portfolio: list[BackupPosition]
+    transactions: list[Trade] | None = None  # eski yedeklerde yok: pozisyonlar başlangıç pozisyonu olur
     drawings: dict[str, list[dict[str, Any]]] = {}
     notes: dict[str, str] = {}
 
@@ -1746,7 +1950,11 @@ def save_safety_copy() -> str:
     """Toplu değişiklikten önce mevcut verinin kopyası (veri klasörü/yedekler, son 20 kopya saklanır)."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     path = BACKUP_DIR / f"onceki-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}.json"
-    write_json(path, build_backup())
+    try:
+        write_json(path, build_backup())
+    except HTTPException:  # kayıt dosyası bozuk: olduğu gibi saklanır, böylece yedek yüklenip kurtarılabilir
+        path = path.with_name(path.name.replace("onceki-", "okunamayan-"))
+        path.write_bytes(STATE_FILE.read_bytes())
     for old in sorted(BACKUP_DIR.glob("onceki-*.json"))[:-20]:
         old.unlink(missing_ok=True)
     return path.name
@@ -1763,7 +1971,15 @@ def parse_backup(data: Any) -> tuple[dict[str, Any], dict[str, Any] | None]:
     except ValidationError as e:
         where = ".".join(str(x) for x in e.errors()[0]["loc"]) or "dosya"
         raise HTTPException(400, f"Yedek dosyası eksik ya da bozuk ({where}). Hiçbir şey değiştirilmedi.")
-    return state.model_dump(), alerts.model_dump(exclude_none=True) if alerts else None
+    out = state.model_dump()
+    if out["transactions"] is not None:
+        if len({t["id"] for t in out["transactions"]}) != len(out["transactions"]):
+            raise HTTPException(400, "Yedekteki işlem kayıtları bozuk (aynı kayıt birden çok kez var). Hiçbir şey değiştirilmedi.")
+        try:
+            out["portfolio"] = islemler.compute(out["transactions"])["positions"]
+        except islemler.TradeError as e:
+            raise HTTPException(400, f"Yedekteki işlem kayıtları tutarsız ({e}). Hiçbir şey değiştirilmedi.")
+    return out, alerts.model_dump(exclude_none=True) if alerts else None
 
 
 @app.get("/api/backup")

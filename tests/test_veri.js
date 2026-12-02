@@ -1,7 +1,7 @@
 // İçe aktarma testleri:  node --test tests/test_veri.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseTrNum, parsePortfolioCsv, mergePositions, findListName, cleanListName } = require("../static/veri.js");
+const { parseTrNum, parseTrDate, parsePortfolioCsv, mergePositions, findListName, cleanListName } = require("../static/veri.js");
 
 test("sayılar: adet ve fiyat", () => {
   assert.equal(parseTrNum("1.000", { qty: true }), 1000); // eski hata: 1
@@ -49,4 +49,10 @@ test("liste adları", () => {
   assert.equal(findListName({}, "constructor"), null);
   for (const bad of ["constructor", "__proto__", "Prototype", "  "]) assert.equal(cleanListName(bad), null);
   assert.equal(cleanListName("  Uzun   vade "), "Uzun vade");
+});
+
+test("tarih: gün.ay.yıl okunur, takvimde olmayan ya da belirsiz tarih okunmaz", () => {
+  const ok = { "5.11.2026": "2026-11-05", "05/11/2026": "2026-11-05", " 2026-11-05 ": "2026-11-05", "29.02.2024": "2024-02-29" };
+  for (const [k, v] of Object.entries(ok)) assert.equal(parseTrDate(k), v, k);
+  for (const bad of ["31.02.2026", "29.02.2026", "13.13.2026", "00.01.2026", "5.11.26", "11.2026", "bugün", "", null, "2026-2-5", "0026-01-01"]) assert.equal(parseTrDate(bad), null, String(bad));
 });

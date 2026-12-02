@@ -66,8 +66,8 @@ SAYFALAR
 EN ÇOK KULLANILAN KOMUTLAR (üstteki çubuğa yazın, / tuşu çubuğa götürür)
   THYAO                     hisse sayfası
   EKLE ASELS GARAN          izleme listesine ekle      ÇIKAR ASELS   listeden çıkar
-  AL THYAO 100 285,50       portföye hisse ekle        SAT THYAO 40  portföyden düş
-  FONAL AFA 1000 1,23       portföye fon ekle          FONSAT AFA 500  fondan düş
+  AL THYAO 100 285,50 05.11.2026  alış kaydet (tarih yazmazsan bugün)   SAT THYAO 40 330,00  satış kaydet
+  FONAL AFA 1000 1,23             fon alışı kaydet                      FONSAT AFA 500 1,45  fon satışı
   ALARM THYAO > 320         alarm (< altına iner, %5 günlük hareket)
   PİYASA · ÇOKLU · TARAMA · TEKNİK · ALARMLAR · FONLAR · TAKVİM · TEMETTÜTAKVİM · KUR · MAKRO
   KARŞILAŞTIR THYAO PGSUS XU100 USD          ÇOKLU THYAO ASELS XU100 XBANK
@@ -106,7 +106,7 @@ SORUN OLURSA
   Aynı bilgi tarayıcıda http://127.0.0.1:8765/api/tani adresinde de var.
 
 VERİLER
-  veriler.json  : izleme listesi, portföy, grafik çizimleri, notlar
+  veriler.json  : izleme listesi, portföy, işlem geçmişi, grafik çizimleri, notlar
   alarmlar.json : alarmlar ve tetiklenme geçmişi
   onbellek/     : yavaş değişen verilerin (şirket listesi, endeks üyeleri, fon listesi) kopyası;
                   silinebilir, uygulama yeniden oluşturur.
@@ -114,6 +114,18 @@ VERİLER
                   Portföy > "Yedek yükle" ile bu klasördeki onceki-....json dosyasını seçin.
   Portföy > "Yedek indir" listeleri, portföyü, çizimleri, notları ve alarmları tek dosyaya yazar.
   Klasörü taşırken veya yedeklerken veriler.json ve alarmlar.json dosyalarını alın.
+
+ALIM-SATIM GEÇMİŞİ
+  Portföydeki adet ve maliyet, işlemlerden ağırlıklı ortalama yöntemiyle hesaplanır. Alış komisyonu maliyete eklenir,
+  satış komisyonu kazançtan düşülür. Vergi ve temettü hesaba katılmaz.
+  1.1.1 ve öncesinden gelen pozisyonlar tarihsiz "Başlangıç" kaydı olur; adet ve maliyet değişmez. İlk işlemden önce
+  otomatik kopya alınır (yedekler/onceki-...). Tarih uydurulmaz: Portföy > "Tarih ekle" ile sonradan girilebilir.
+  Gerçek getiri zaman ağırlıklıdır: para ekleyip çekmek sonucu değiştirmez. Tarihi bilinmeyen, fiyat geçmişi yetmeyen
+  (en fazla 5 yıl) ya da işlem fiyatı o günkü piyasa fiyatından %35'ten fazla farklı olan varlıklar hesaba katılmaz ve
+  nedeni yazılır. Bedelsiz gelen payları "Bedelsiz ekle" ile kaydedin. Bedelli sermaye artırımı için ayrı kayıt yoktur.
+  Satmak ile kaydı silmek ayrıdır: silmek kazanç hesabına girmez. CSV'de tarih ve satış yoktur; işlem geçmişini
+  taşımak için "Yedek indir" ve "Yedek yükle" kullanın.
+  Dikkat: bu sürümden sonra 1.1.1 ya da daha eskisini açıp veri kaydederseniz işlem geçmişi silinir.
 
 OLMAYAN SEMBOLLER
   Listeye, portföye, alarma, grafiğe ve masaya eklenen semboller önce kontrol edilir. Olmayan kod eklenmez ve
@@ -129,7 +141,7 @@ CSV BİÇİMİ
 
 TESTLER (geliştirici için, internet gerekmez)
   .venv/bin/python -m unittest discover -s tests
-  node --test tests/test_veri.js tests/test_ekran.js tests/test_masa.js
+  node --test tests/test_veri.js tests/test_ekran.js tests/test_masa.js tests/test_islem.js
 
 UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
   Mac     : paketleme/derle_mac.sh  ->  dist/EB Terminal.app ve dist/EB-Terminal-mac.zip
@@ -141,7 +153,7 @@ UYGULAMA OLARAK PAKETLEMEK (geliştirici için)
 
 Görünüm: sağ üstteki güneş/ay düğmesi koyu ve açık tema arasında geçer; seçim tarayıcıda hatırlanır.
 Renkler static/tokens.css, ortak bileşenler static/bilesenler.css, sayfa stilleri static/app.css dosyasındadır.
-Yazı tipleri (Inter, JetBrains Mono) internetten yüklenir; bağlantı yoksa sistem yazı tipi kullanılır.
+Yazı tipleri uygulamayla gelir (Cinzel başlıklar, JetBrains Mono geri kalan; SIL OFL lisanslı), internet gerekmez.
 
 LİSANS
   Uygulamanın kendi kodu MIT lisanslıdır (LICENSE dosyası). Kütüphaneler kendi lisanslarına tabidir.

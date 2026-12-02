@@ -8,6 +8,7 @@ Paketlemek için: BENIOKU.txt > "UYGULAMA OLARAK PAKETLEMEK"
 """
 
 import json
+import os
 import sys
 import threading
 import time
@@ -29,7 +30,8 @@ import server  # noqa: E402
 
 # Tarayıcı sürümü 8765'i kullanır; uygulama ayrı bir port kullanır ki ikisi aynı anda açılabilsin.
 # Port sabit kalmalı: pencerenin ayarları (tema, grafik tercihleri) bu adrese bağlı saklanır.
-APP_PORT = 18765
+# EB_APP_PORT yalnızca testler içindir: açık olan gerçek uygulamaya bağlanmadan denemeyi sağlar.
+APP_PORT = int(os.environ.get("EB_APP_PORT") or 18765)
 PORT_FILE = paths.DATA_DIR / "sunucu.port"
 
 

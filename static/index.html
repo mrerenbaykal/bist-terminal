@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EB Terminal</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%237FB38A'/%3E%3Cg fill='%230C1F12'%3E%3Crect x='6.25' y='5.5' width='1.5' height='13' rx='.75'/%3E%3Crect x='5.25' y='8.5' width='3.5' height='6.5' rx='.75'/%3E%3Crect x='16.25' y='8' width='1.5' height='11' rx='.75'/%3E%3Crect x='15.25' y='10.5' width='3.5' height='5.5' rx='.75'/%3E%3C/g%3E%3Cg fill='%23124A73'%3E%3Crect x='11.25' y='4' width='1.5' height='11.5' rx='.75'/%3E%3Crect x='10.25' y='6' width='3.5' height='6' rx='.75'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <script>
 // Uygulamanın eski adıyla kaydedilmiş ayarları (grafik tercihleri, son komutlar...) yeni ada aktar
 (function () {
@@ -41,9 +41,6 @@ function renkA(ad, a) {
   return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/bilesenler.css">
 <link rel="stylesheet" href="/static/app.css">
@@ -55,7 +52,7 @@ function renkA(ad, a) {
 <div id="gate" class="gate"><div class="gate-b pn" role="dialog" aria-modal="true" aria-labelledby="gatet"><div id="gatec"><h1 id="gatet">EB Terminal</h1><p class="sub">Açılıyor…</p></div></div></div>
 <header class="top">
   <div class="tb1">
-  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#7FB38A"/><g fill="#0C1F12"><rect x="6.25" y="5.5" width="1.5" height="13" rx=".75"/><rect x="5.25" y="8.5" width="3.5" height="6.5" rx=".75"/><rect x="16.25" y="8" width="1.5" height="11" rx=".75"/><rect x="15.25" y="10.5" width="3.5" height="5.5" rx=".75"/></g><g fill="#124A73"><rect x="11.25" y="4" width="1.5" height="11.5" rx=".75"/><rect x="10.25" y="6" width="3.5" height="6" rx=".75"/></g></svg><span><span class="b">EB</span><span class="d3">▸</span>TERMİNAL</span></a>
+  <a class="logo" href="#ana" onclick="event.preventDefault(); go('ana')" aria-label="Ana sayfa"><img src="/static/logo.png" width="24" height="24" alt=""><span><span class="b">EB</span> TERMİNAL</span></a>
   <div class="cmd" role="search">
     <span class="pr" aria-hidden="true">›</span>
     <label for="cmd" class="sr">Hisse veya komut yaz</label>
@@ -99,6 +96,8 @@ function renkA(ad, a) {
 <script src="/static/ekler.js"></script>
 <script src="/static/ekran.js"></script>
 <script src="/static/masa.js"></script>
+<script src="/static/islem.js"></script>
+<script src="/static/dagilim.js"></script>
 <script>
 // ---------------------------------------------------------------- yardımcılar
 const $ = (s, el = document) => el.querySelector(s);
@@ -486,15 +485,23 @@ async function viewStock() {
 }
 
 // ---------------------------------------------------------------- Portföy (tasarım: Portfoy)
-const PF_TYPES = { AL: ["Sembol", "Adet", true], SAT: ["Sembol", "Adet", false], FONAL: ["Fon kodu", "Pay", true], FONSAT: ["Fon kodu", "Pay", false] };
+const PF_TYPES = { AL: ["Sembol", "Adet", "al", "stock"], SAT: ["Sembol", "Adet", "sat", "stock"], FONAL: ["Fon kodu", "Pay", "al", "fund"], FONSAT: ["Fon kodu", "Pay", "sat", "fund"] };
 function viewPortfolio() {
   current.pfType = current.pfType || "AL";
   $("#view").innerHTML = `<div class="kpis" id="pfk">${["Toplam değer", "Günlük K/Z", "Toplam K/Z", "Toplam maliyet"].map((l) => `<div class="kpi"><span class="sub">${l}</span><span class="kv0 m">—</span></div>`).join("")}</div>
     <div class="pfg">
       <div class="pfmain">
       <section class="pn pfpos" aria-label="Pozisyonlar"><div id="pf"><div class="empty">yükleniyor…</div></div></section>
-    <section class="pn pfperf" aria-labelledby="pfpt"><div class="ph"><h2 class="h2" id="pfpt">PERFORMANS</h2>
-        <span class="sub">Bugünkü pozisyonlar dönem başından beri tutulsaydı · BIST 100, dolar, altın ve enflasyonla karşılaştırma</span><span class="fl"></span>
+      <section class="pn pfreal" aria-labelledby="pfrt"><div class="ph"><h2 class="h2" id="pfrt">GERÇEK GETİRİ</h2>
+        <span class="sub">İşlem tarihlerine göre · para ekleyip çekmek getiriyi değiştirmez · temettü hariç</span></div>
+        <div class="pfpk" id="pfrk"></div>
+        <div class="chart pfpc" id="pfrc"><div class="empty">Hesaplanıyor…</div></div>
+        <div id="pfrx"></div></section>
+      <section class="pn pftrp" id="pftr" aria-labelledby="pftrt"><div class="ph"><h2 class="h2" id="pftrt">İŞLEM GEÇMİŞİ</h2><span class="fl"></span>
+        <button type="button" class="btn2" id="pfbn">Bedelsiz ekle</button></div>
+        <div class="dk-sum" id="pftrs"></div><div id="pftrb"><div class="empty">yükleniyor…</div></div></section>
+    <section class="pn pfperf" aria-labelledby="pfpt"><div class="ph"><h2 class="h2" id="pfpt">BUGÜNKÜ POZİSYONLAR</h2>
+        <span class="sub">Bugünkü pozisyonlarını dönem başından beri tutsaydın · gerçek getirin değildir</span><span class="fl"></span>
         <div class="seg sm" role="group" aria-label="Birim" id="pfmode"></div>
         <div class="seg sm" role="group" aria-label="Performans dönemi" id="pfper"></div></div>
         <div class="pfpk" id="pfpk"></div>
@@ -509,33 +516,49 @@ function viewPortfolio() {
             <div class="seg wide" role="group" aria-label="İşlem türü" id="pft">${[["AL", "Hisse al"], ["SAT", "Hisse sat"], ["FONAL", "Fon al"], ["FONSAT", "Fon sat"]].map(([k, l]) => `<button type="button" data-t="${k}">${l}</button>`).join("")}</div>
             <div class="pfi"><label class="lb"><span id="psl">Sembol</span><input class="in" id="ps" required spellcheck="false"></label>
               <label class="lb"><span id="pql">Adet</span><input class="in" id="pq" inputmode="decimal"></label>
-              <label class="lb" id="pcw"><span>Fiyat</span><input class="in" id="pc" inputmode="decimal"></label></div>
+              <label class="lb"><span>Birim fiyat</span><input class="in" id="pc" inputmode="decimal" required></label></div>
+            <div class="pfi pfi2"><label class="lb"><span>Tarih</span><input class="in" id="pd" type="date" min="1990-01-01" required></label>
+              <label class="lb"><span>Komisyon (₺)</span><input class="in" id="pfee" inputmode="decimal" placeholder="0"></label></div>
+            <div class="down td-e" id="pferr" role="alert"></div>
             <button class="btn">Kaydet</button>
-            <div class="chips sub">Komutla:<span class="kbd">AL ASELS 100 315,00</span><span class="kbd">SAT ASELS 40</span><span class="kbd">FONAL AFA 1000 1,23</span><span class="kbd">FONSAT AFA 500</span></div>
-            <div class="sub" style="line-height:1.5">Aynı varlığı tekrar eklersen ortalama maliyet kendiliğinden hesaplanır. Fon fiyatları TEFAS'tan günde bir güncellenir. Veriler bu bilgisayardaki veriler.json dosyasında saklanır.</div>
+            <div class="chips sub">Komutla:<span class="kbd">AL ASELS 100 315,00</span><span class="kbd">SAT ASELS 40 330,00</span><span class="kbd">FONAL AFA 1000 1,23 05.11.2026</span></div>
+            <div class="sub" style="line-height:1.5">Adet ve ortalama maliyet işlemlerinden hesaplanır. Komutta tarih yazmazsan bugünün tarihi kaydedilir. Fon fiyatları TEFAS'tan günde bir güncellenir. Veriler bu bilgisayardaki veriler.json dosyasında saklanır.</div>
           </form></section>
       </div>
     </div>`;
   const setType = (t) => {
     current.pfType = t;
-    const [sl, ql, price] = PF_TYPES[t] || PF_TYPES.AL;
+    const [sl, ql] = PF_TYPES[t] || PF_TYPES.AL;
     const isSell = t === "SAT" || t === "FONSAT", isFund = t === "FONAL" || t === "FONSAT";
     $("#pft").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-pressed", b.dataset.t === t); });
     $("#psl").textContent = sl; $("#pql").textContent = ql;
-    $("#pcw").style.visibility = price ? "visible" : "hidden";
-    $("#pq").required = !isSell; $("#pc").required = price;
+    $("#pq").required = true;
+    $("#pferr").textContent = "";
     $("#ps").placeholder = isFund ? "AFA" : "ASELS";
-    $("#pq").placeholder = isSell ? "boşsa tümü" : isFund ? "1000" : "100";
+    $("#pq").placeholder = isFund ? "1000" : isSell ? "40" : "100";
     $("#pc").placeholder = isFund ? "1,23" : "285,50";
   };
   $("#pft").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (b) setType(b.dataset.t); };
   setType(current.pfType);
-  $("#pfform").onsubmit = (e) => {
+  $("#pd").max = $("#pd").value = todayIso();
+  $("#pfbn").onclick = () => tradeDialog({ type: "bedelsiz", kind: "stock" });
+  $("#pfform").onsubmit = async (e) => {
     e.preventDefault();
-    const t = current.pfType, sym = $("#ps").value.trim(), q = $("#pq").value.trim(), c = $("#pc").value.trim();
-    run(t === "SAT" || t === "FONSAT" ? `${t} ${sym} ${q}`.trim() : `${t} ${sym} ${q} ${c}`);
+    const btn = e.submitter || $("#pfform .btn"), [, , type, kind] = PF_TYPES[current.pfType];
+    if (btn.disabled) return; // iki kez basılırsa işlem iki kez kaydedilmesin
+    btn.disabled = true;
+    $("#pferr").textContent = "";
+    try {
+      await saveTrade(readTrade({ type, kind, symbol: $("#ps").value, qty: $("#pq").value, price: $("#pc").value, fee: $("#pfee").value, date: $("#pd").value }));
+      ["#ps", "#pq", "#pc", "#pfee"].forEach((s) => { if ($(s)) $(s).value = ""; });
+    } catch (err) {
+      if ($("#pferr")) $("#pferr").textContent = err.message;
+      toast(err.message, 7000, true);
+    } finally { btn.disabled = false; }
   };
   renderPortfolio();
+  renderTrades();
+  renderReal();
   renderPerf();
   renderPfDividends();
 }
@@ -562,7 +585,7 @@ async function renderPortfolio() {
     const pl = value != null ? value - cost : null;
     const dayPl = q.change != null ? q.change * p.qty : null;
     if (value != null) { tv += value; tc += cost; td += dayPl || 0; }
-    return { ...p, name: q.name, last, value, cost, pl, plPct: pl != null ? (pl / cost) * 100 : null, dayPl, pct: q.pct };
+    return { ...p, name: q.name, last, value, cost, pl, plPct: pl != null && cost > 0 ? (pl / cost) * 100 : null, dayPl, pct: q.pct };
   });
   rows.sort((a, b) => (b.value || 0) - (a.value || 0));
   rows.forEach((r) => (r.w = r.value != null && tv ? (r.value / tv) * 100 : null));
@@ -574,7 +597,7 @@ async function renderPortfolio() {
   // Pozisyon tabloları
   const qty = (x) => fmt(x, x % 1 ? 2 : 0);
   const grp = (list) => list.reduce((g, r) => { if (r.value != null) { g.v += r.value; g.c += r.cost; g.d += r.dayPl || 0; } return g; }, { v: 0, c: 0, d: 0 });
-  const rm = (r, fund) => `<button type="button" class="xb" data-rm="${esc(r.symbol)}" data-ft="${fund ? "1" : ""}" aria-label="${esc(r.symbol)} pozisyonunu sil" title="Pozisyonu sil (${fund ? "FONSAT" : "SAT"} ${esc(r.symbol)})">${X_ICON}</button>`;
+  const rm = (r, fund) => `<button type="button" class="xb" data-rm="${esc(r.symbol)}" data-ft="${fund ? "1" : ""}" aria-label="${esc(r.symbol)} pozisyonunu sil" title="Sat ya da kaydı sil">${X_ICON}</button>`;
   const row = (r, fund) => `<tr class="click" data-s="${esc(r.symbol)}" data-t="${fund ? "fund" : "stock"}"><td>${fund ? "" : logoHtml(r.symbol)}<span class="sym">${esc(r.symbol)}</span>${fund && r.name ? `<span class="nm fnm" title="${esc(r.name)}">${esc(shortName(r.name))}</span>` : ""}</td>
     <td>${qty(r.qty)}</td><td class="d2">${fmt(r.cost / r.qty, fund ? 4 : 2)}</td><td>${fmt(r.last, fund ? 4 : 2)}</td><td class="${cls(r.dayPl)}">${sgn(r.dayPl, 0)}</td>
     <td>${fmt(r.value, 0)}</td><td class="${cls(r.pl)}">${sgn(r.pl, 0)}</td><td class="${cls(r.plPct)}">${pct(r.plPct)}</td><td class="d2">${r.w != null ? "%" + fmt(r.w, 2) : "—"}</td><td class="xc">${rm(r, fund)}</td></tr>`;
@@ -590,14 +613,17 @@ async function renderPortfolio() {
   const stocks = rows.filter((r) => r.type !== "fund"), funds = rows.filter((r) => r.type === "fund");
   $("#pf").innerHTML = `<div style="overflow-x:auto"><table class="t pft">${section(stocks, false)}${section(funds, true)}</table></div>`;
   $("#pf").querySelectorAll("tr[data-s]").forEach((tr) => (tr.onclick = (e) => { if (e.target.closest("[data-rm]")) return; if (tr.dataset.t === "fund") { current.fund = tr.dataset.s; go("fonlar"); } else go("hisse", tr.dataset.s); }));
-  $("#pf").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); run((b.dataset.ft ? "FONSAT " : "SAT ") + b.dataset.rm); }));
-  // Dağılım
+  $("#pf").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); removePosition(b.dataset.rm, b.dataset.ft ? "fund" : "stock"); }));
+  // Dağılım: çubuklar tüm portföydeki payı, halkalar grubun kendi içindeki dağılımını gösterir
+  const dp = {};
   const sv = grp(stocks).v, fv = grp(funds).v, sh = tv ? (sv / tv) * 100 : 0, fh = tv ? (fv / tv) * 100 : 0;
-  const mx = Math.max(...rows.map((r) => r.w || 0)) || 1;
   $("#pfalloc").innerHTML = tv ? `<div class="dbar">${sh ? `<span style="flex:${sh} 1 0;background:var(--blue)"></span>` : ""}${fh ? `<span style="flex:${fh} 1 0;background:var(--orange)"></span>` : ""}</div>
     <div class="dleg"><span><i style="background:var(--blue)"></i>Hisse <b class="m">%${fmt(sh, 1)}</b></span><span><i style="background:var(--orange)"></i>Fon <b class="m">%${fmt(fh, 1)}</b></span></div>
-    <div class="dlist">${rows.filter((r) => r.w).map((r) => `<div><span class="m">${esc(r.symbol)}</span><span class="dtr"><i style="width:${((r.w / mx) * 100).toFixed(1)}%;background:var(--${r.type === "fund" ? "orange" : "blue"})"></i></span><span class="m d2">%${fmt(r.w, 1)}</span></div>`).join("")}</div>`
+    <div class="dpies">${[["Hisse", stocks, sh], ["Fon", funds, fh]].filter(([, l]) => grp(l).v > 0).map(([t, l, h]) => halkaHtml(t, h, (dp[t] = dilimler(l)), fmt, esc)).join("")}</div>
+    <div class="dlist">${rows.filter((r) => r.w).map((r) => `<div><span class="m">${esc(r.symbol)}</span><span class="dtr"><i style="width:${Math.min(r.w, 100).toFixed(1)}%;background:var(--${r.type === "fund" ? "orange" : "blue"})"></i></span><span class="m d2">%${fmt(r.w, 1)}</span></div>`).join("")}</div>`
     : '<div class="sub">Fiyatlar alınamadı</div>';
+  $("#pfalloc")._dpie = dp;
+  halkaEtkilesim($("#pfalloc"), fmt);
   mountPortfolioExtras(rows);
 }
 
@@ -846,7 +872,7 @@ function showChart(kind, symbol, name) {
 const HELP_GROUPS = [
   ["Gezinme", [["THYAO", "Hisse sayfasını açar (yalnızca sembol yeterli; uzun hali H THYAO)"], ["A · ANA", "Ana ekran"], ["ÇOKLU · PİYASA · TARAMA · TEKNİK", "2×2 çoklu grafik, ısı haritası, temel ve teknik tarama"], ["ALARMLAR · FONLAR · TAKVİM", "İlgili sayfaya gider"], ["TEMETTÜTAKVİM · BEDELSİZ", "BIST genel temettü ve sermaye artırımı takvimi"], ["KUR · TAHVİL · VİOP · M (MAKRO)", "Kur & Emtia sayfası ve bölümleri, makro veriler"], ["P · PORTFÖY", "Portföy sayfası"], ["YENİLE", "Tüm fiyatları yeniden çeker"]]],
   ["İzleme listesi", [["EKLE ASELS GARAN", "Aktif listeye bir ya da daha çok hisse ekler"], ["ÇIKAR ASELS", "Listeden çıkarır"], ["LİSTE Temettü", "Belirtilen izleme listesine geçer (yoksa oluşturur)"]]],
-  ["Portföy", [["AL THYAO 100 285,50", "100 adet, 285,50 ₺ maliyetle ekler; varsa ortalamayı günceller"], ["SAT THYAO 40", "40 adet düşer; adet yazmazsan pozisyonu siler"], ["FONAL AFA 1000 1,23", "TEFAS fonu ekler (kod, pay, birim maliyet)"], ["FONSAT AFA 500", "Fondan pay düşer; pay yazmazsan pozisyonu siler"]]],
+  ["Portföy", [["AL THYAO 100 285,50 05.11.2026", "Alış kaydeder (sembol, adet, birim fiyat, tarih); tarih yazmazsan bugün"], ["SAT THYAO 40 330,00", "Satış kaydeder; fiyat yazmazsan sorar, adet yazmazsan tamamı"], ["FONAL AFA 1000 1,23", "TEFAS fonu alışı (kod, pay, birim fiyat, tarih)"], ["FONSAT AFA 500 1,45", "TEFAS fonu satışı"]]],
   ["Alarm", [["ALARM THYAO > 320", "Fiyat 320'nin üstüne çıkınca"], ["ALARM THYAO < 300", "Fiyat 300'ün altına inince"], ["ALARM THYAO %5", "Günlük hareket %5'i geçince"]]],
   ["Hisse sekmeleri", [["MALİ · SEKTÖR · ANALİST · TEMETTÜ THYAO", "Dolar/TL bilanço, marjlar, rakipler, analist ve temettü"], ["AI THYAO", "Yapay zekâ yorumu (Claude, OpenAI, Gemini ya da Ollama)"], ["ORTAKLIK THYAO · NOT THYAO", "Ortaklık yapısı ve notların"], ["FON AFA", "Fon ayrıntısı"]]],
   ["Karşılaştırma ve grafikler", [["ÇOKLU THYAO ASELS XU100 XBANK", "4 grafiği aynı ekranda yan yana açar"], ["KARŞILAŞTIR THYAO PGSUS XU100 USD", "Yüzde getiri grafiği"], ["DOLAR · EURO · STERLİN", "Kur grafikleri"], ["ALTIN · ÇEYREK · ONS · GÜMÜŞ · PETROL · WTI", "Emtia grafikleri"], ["XU100 · XU030", "Endeks grafiği (indikatör, Fibonacci, cetvel ve çizim araçlarıyla)"]]],
@@ -994,33 +1020,8 @@ async function run(text) {
         if (current.view === "ana") renderWatchlist();
         return;
       }
-      case "AL": case "FONAL": {
-        const type = cmd === "FONAL" ? "fund" : "stock";
-        const [s, q, c] = [args[0], parseTrNum(parts[2], { qty: true }), parseNum(parts[3])]; // "1.000" adet = bin
-        if (!s || !(q > 0) || !(c > 0)) throw new Error(type === "fund" ? "Örnek: FONAL AFA 1000 1,23  (fon kodu adet birim maliyet)" : "Örnek: AL THYAO 100 285,50  (sembol adet maliyet)");
-        const held = () => state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === type);
-        if (!held()) await requireSymbol(s, () => ({ kind: type, sym: s }));
-        const ex = held(); // kontrol sürerken değişmiş olabilir
-        if (ex) { ex.cost = ex.cost + q * c; ex.qty += q; } else state.portfolio.push({ symbol: s, qty: q, cost: q * c, type });
-        // cost alanı toplam maliyettir; ekranda ortalama = cost / qty
-        await saveState();
-        toast(`${s}: ${fmt(q, 0)} adet eklendi`);
-        return go("portfoy");
-      }
-      case "SAT": case "FONSAT": {
-        const s = args[0], hasQ = parts[2] !== undefined, q = hasQ ? parseTrNum(parts[2], { qty: true }) : null;
-        if (!s) throw new Error(cmd === "FONSAT" ? "Örnek: FONSAT AFA 500" : "Örnek: SAT THYAO 40");
-        if (hasQ && !(q > 0)) throw new Error("Geçerli bir miktar yaz: ör. " + (cmd === "FONSAT" ? "FONSAT AFA 500" : "SAT THYAO 40"));
-        const want = cmd === "FONSAT" ? "fund" : "stock";
-        const ex = state.portfolio.find((p) => p.symbol === s && (p.type || "stock") === want)
-          || (cmd === "SAT" ? state.portfolio.find((p) => p.symbol === s) : null);
-        if (!ex) throw new Error(s + " portföyde yok");
-        const unit = ex.type === "fund" ? "pay" : "adet";
-        if (hasQ && q < ex.qty) { ex.cost *= (ex.qty - q) / ex.qty; ex.qty -= q; toast(`${s}: ${fmt(q, q % 1 ? 2 : 0)} ${unit} düşüldü`); }
-        else { state.portfolio = state.portfolio.filter((p) => p !== ex); toast(s + " portföyden silindi"); }
-        await saveState();
-        return go("portfoy");
-      }
+      case "AL": case "FONAL": return await cmdBuy(cmd === "FONAL", parts.slice(1));
+      case "SAT": case "FONSAT": return await cmdSell(cmd === "FONSAT", parts.slice(1));
       case "MASA": {
         go("masa");
         if (args[0]) deskSelect(args[0]);
@@ -1061,7 +1062,10 @@ async function run(text) {
         if (/^[A-Z0-9]{3,6}$/.test(cmd) && !args.length) return await openTyped(cmd);
         throw new Error(`"${raw}" anlaşılmadı. YARDIM yaz.`);
     }
-  } catch (e) { toast(e.message, e.symbol ? 7000 : 3500, !!e.symbol); }
+  } catch (e) {
+    const red = !!e.symbol || ["AL", "SAT", "FONAL", "FONSAT"].includes(cmd); // kaydedilmeyen işlem gözden kaçmasın
+    toast(e.message, red ? 7000 : 3500, red);
+  }
 }
 
 // ---------------------------------------------------------------- komut çubuğu ve öneriler
@@ -1071,10 +1075,10 @@ const input = $("#cmd"), sugg = $("#sugg");
 const COMMANDS = [
   ["EKLE", ["SEMBOL…"], "İzleme listesine bir ya da daha çok hisse ekler", "EKLE ASELS GARAN", 1],
   ["ÇIKAR", ["SEMBOL…"], "İzleme listesinden çıkarır", "ÇIKAR ASELS", 1],
-  ["AL", ["SEMBOL", "ADET", "FİYAT"], "Portföye hisse alımı kaydeder; ortalama maliyet güncellenir", "AL THYAO 100 285,50", 3],
-  ["SAT", ["SEMBOL", "ADET"], "Portföyden hisse düşer; adet yazmazsan tamamı düşer", "SAT THYAO 40", 1],
-  ["FONAL", ["FON", "ADET", "FİYAT"], "Portföye TEFAS fonu ekler", "FONAL AFA 1000 1,23", 3],
-  ["FONSAT", ["FON", "ADET"], "Portföyden TEFAS fonu düşer; pay yazmazsan tamamı düşer", "FONSAT AFA 500", 1],
+  ["AL", ["SEMBOL", "ADET", "FİYAT", "TARİH"], "Hisse alışı kaydeder; tarih yazmazsan bugün", "AL THYAO 100 285,50", 3],
+  ["SAT", ["SEMBOL", "ADET", "FİYAT", "TARİH"], "Satış kaydeder; fiyat yazmazsan sorar", "SAT THYAO 40 330,00", 1],
+  ["FONAL", ["FON", "ADET", "FİYAT", "TARİH"], "TEFAS fonu alışı kaydeder; tarih yazmazsan bugün", "FONAL AFA 1000 1,23", 3],
+  ["FONSAT", ["FON", "ADET", "FİYAT", "TARİH"], "TEFAS fonu satışı kaydeder; fiyat yazmazsan sorar", "FONSAT AFA 500 1,45", 1],
   ["ALARM", ["SEMBOL", "KOŞUL"], "Fiyat ya da günlük hareket alarmı kurar", "ALARM THYAO > 320", 2],
   ["KARŞILAŞTIR", ["SEMBOL…"], "Yüzde getiri grafiği; hisse, endeks, kur ve emtia", "KARŞILAŞTIR THYAO PGSUS XU100 USD", 0],
   ["ÇOKLU", ["SEMBOL…"], "2×2 çoklu grafik ekranını açar (isteğe bağlı 4 sembol)", "ÇOKLU THYAO ASELS XU100 XBANK", 0],
@@ -1104,7 +1108,8 @@ const CMD_ALIAS = { YORUMLA: "AI", HISSE: "H", SIL: "ÇIKAR", CMP: "KARŞILAŞTI
 const ARG_HINT = {
   ADET: "ADET: lot sayısı, örneğin 100", FİYAT: "FİYAT: ₺ cinsinden, virgülle yazılabilir, örneğin 285,50",
   KOŞUL: "KOŞUL: > 320 üstüne çıkınca · < 300 altına inince · %5 günlük hareket", FON: "FON: üç harfli TEFAS kodu, örneğin AFA",
-  "SAT ADET": "ADET: boş bırakırsan pozisyonun tamamı düşer", "FONSAT ADET": "ADET: boş bırakırsan fonun tamamı düşer", "FONAL ADET": "ADET: pay sayısı, örneğin 1000", "FONAL FİYAT": "FİYAT: fonun birim fiyatı, örneğin 1,23",
+  TARİH: "TARİH: gün.ay.yıl, örneğin 05.11.2026; boş bırakırsan bugün",
+  "SAT ADET": "ADET: boş bırakırsan tamamı", "FONSAT ADET": "ADET: boş bırakırsan tamamı", "SAT FİYAT": "FİYAT: satış fiyatı; boş bırakırsan sorulur", "FONSAT FİYAT": "FİYAT: satış fiyatı; boş bırakırsan sorulur", "FONAL ADET": "ADET: pay sayısı, örneğin 1000", "FONAL FİYAT": "FİYAT: fonun birim fiyatı, örneğin 1,23",
 };
 const EXTRA_SYMS = [["XU100", "BIST 100 endeksi"], ["XU030", "BIST 30 endeksi"], ["USD", "Dolar/TL"], ["EUR", "Euro/TL"], ["ALTIN", "Gram altın"], ["GUMUS", "Gram gümüş"], ["BRENT", "Brent petrol"], ["ONS", "Ons altın"]];
 const RECENT_KEY = "eb-son-komutlar";
@@ -1355,7 +1360,7 @@ async function checkUpdate() {
     if (Date.now() - lastTick > 60000) tick();
     else if (current.view === "masa") deskTick();
     else if (current.view === "ana") renderWatchlist();
-    else if (current.view === "portfoy") { renderPortfolio(); renderPerf(); }
+    else if (current.view === "portfoy") { renderPortfolio(); renderTrades(); renderPerf(); }
   });
 })();
 </script>

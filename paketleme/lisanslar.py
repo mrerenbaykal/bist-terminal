@@ -49,6 +49,8 @@ def build_text(excluded: tuple[str, ...] = ()) -> str:
         f"{LINE}\nPython {sys.version.split()[0]}\n{LINE}\n{_python_license().strip()}",
         f"{LINE}\nTradingView Lightweight Charts (https://www.tradingview.com)\n{LINE}\n"
         + (ROOT / "static" / "lwc-LICENSE.txt").read_text("utf-8").strip(),
+        *(f"{LINE}\nYazı tipi: {name} (static/fonts)\n{LINE}\n" + (ROOT / "static" / "fonts" / f"{file}-OFL.txt").read_text("utf-8").strip()
+          for name, file in (("Cinzel", "cinzel"), ("JetBrains Mono", "jetbrains-mono"))),
     ]
     dists = {_name(d): d for d in metadata.distributions() if d.metadata["Name"]}
     for name in sorted(dists):

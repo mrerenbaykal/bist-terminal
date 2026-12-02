@@ -8,6 +8,7 @@ Geçici bir veri klasörü kullanır, gerçek verilere ve API anahtarlarına dok
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,10 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 def main(exe: str) -> None:
     data = Path(tempfile.mkdtemp(prefix="eb-paket-"))
-    env = {**os.environ, "EB_DATA_DIR": str(data)}
+    with socket.socket() as s:  # açık olan gerçek uygulamaya bağlanmamak için boş bir port
+        s.bind(("127.0.0.1", 0))
+        test_port = s.getsockname()[1]
+    env = {**os.environ, "EB_DATA_DIR": str(data), "EB_APP_PORT": str(test_port)}
     expected = (ROOT / "paths.py").read_text("utf-8").split('APP_VERSION = "')[1].split('"')[0]
     proc = subprocess.Popen([exe], env=env)
     port_file, log_file = data / "sunucu.port", data / "gunluk.txt"
@@ -55,7 +59,7 @@ def main(exe: str) -> None:
         current = json.loads(call("/api/update")[1])["current"]
         check(f"sürüm {expected}", current == expected, current)
         status, text = call("/api/lisanslar")
-        check("lisans metinleri pakette", status == 200 and "Lightweight Charts" in text and "\ncertifi " in text, status)
+        check("lisans metinleri pakette", status == 200 and "Lightweight Charts" in text and "\ncertifi " in text and "Yazı tipi: Cinzel" in text, status)
         time.sleep(15)  # pencere açılamazsa uygulama bu sürede kapanır
         check("pencere açık kalıyor", proc.poll() is None, f"çıkış kodu: {proc.poll()}")
         check("günlükte hata yok", "Traceback" not in log_file.read_text("utf-8", "replace"))

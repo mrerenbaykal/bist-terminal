@@ -1,5 +1,8 @@
 # Yol haritası
 
+## Hazırlanıyor (v1.2.0)
+- Alım-satım geçmişi: tarihli işlemler, komisyon, bedelsiz, satıştan kazanç ve BIST 100 ile karşılaştırmalı gerçek getiri
+
 ## Tamamlandı (v1.1.0 ve v1.1.1)
 - KAP bildirim alarmı (izleme listeleri + portföy, 5 dakikada bir, Mac/Windows bildirimi)
 - Portföy performansı (BIST 100, USD/TRY, Gram Altın, TÜFE karşılaştırması, $ ve altın değer modu, pozisyon katkısı, 12 ay temettü & YoC)
@@ -19,7 +22,7 @@
 
 ### Hızlı kazançlar (birkaç saat)
 1. **Telegram alarmı**: fiyat ve KAP alarmları telefona da gelsin. Bot jetonu Yardım sayfasından girilir.
-2. **İşlem geçmişi**: AL/SAT tarihleriyle kaydedilsin; gerçek portföy geçmişi, gerçekleşen kâr/zarar, vergi dökümü.
+2. **İşlem geçmişi eklentileri**: vergi dökümü, temettü ve bedelli sermaye artırımı kaydı, aracı kurum ekstresinden içe aktarma.
 3. **Excel içe/dışa aktarma**: portföy, izleme listesi ve tarama sonuçları .xlsx olarak.
 4. **Birden çok izleme listesi**: "Bankalar", "Temettü", "Takip" gibi sekmeler.
 5. **Klavye kısayolları**: 1–9 ile sayfalar, ←/→ ile izleme listesinde hisse gezme, `?` ile kısayol listesi.

@@ -27,6 +27,6 @@ Grafik kütüphanesi: TradingView Lightweight Charts (Apache 2.0).
 
 ## Lisans
 
-Bu projenin kendi kodu [MIT lisansı](LICENSE) ile sunulur. Uygulamayla gelen kütüphaneler kendi lisanslarına tabidir (ör. Lightweight Charts ve borsapy: Apache 2.0, certifi: MPL 2.0). Tam metinler uygulamada **Yardım → Açık kaynak lisansları** bağlantısındadır.
+Bu projenin kendi kodu [MIT lisansı](LICENSE) ile sunulur. Uygulamayla gelen kütüphaneler kendi lisanslarına tabidir (ör. Lightweight Charts ve borsapy: Apache 2.0, certifi: MPL 2.0; Cinzel ve JetBrains Mono yazı tipleri: SIL OFL 1.1). Tam metinler uygulamada **Yardım → Açık kaynak lisansları** bağlantısındadır.
 
 MIT lisansı piyasa verilerini, haberleri ve şirket bildirimlerini, şirket logolarını ve markaları kapsamaz. Bunların hakları sahiplerine aittir, kullanımları ilgili kaynakların koşullarına bağlıdır.

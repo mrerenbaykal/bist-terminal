@@ -38,7 +38,7 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests
       - name: JavaScript testleri
-        run: node --test tests/test_veri.js tests/test_ekran.js tests/test_masa.js
+        run: node --test tests/test_veri.js tests/test_ekran.js tests/test_masa.js tests/test_islem.js
       - name: Etiket ile uygulama sürümü aynı mı
         if: startsWith(github.ref, 'refs/tags/v')
         env:

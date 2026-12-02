@@ -450,20 +450,13 @@ function mountPortfolioExtras(computedRows) {
       <div class="dlg-t"><table class="t"><thead><tr><th scope="col">Varlık</th><th scope="col">Adet</th><th scope="col">Birim maliyet</th><th scope="col">Toplam</th></tr></thead><tbody>${rows.map((r) =>
         `<tr><td><span class="sym">${esc(r.symbol)}</span>${r.type === "fund" ? ' <span class="sub">fon</span>' : ""}</td><td>${num4(r.qty)}</td><td>${fmt(r.cost / r.qty, 4)}</td><td>${fmt(r.cost, 2)}</td></tr>`).join("")}</tbody></table></div>
       ${errors.length ? `<p class="dn"><span aria-hidden="true">!</span> ${errors.length} satır alınmayacak:</p><ul class="sub">${errors.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join("")}${errors.length > 8 ? `<li>… ve ${errors.length - 8} satır daha</li>` : ""}</ul>` : ""}
-      <p class="sub">${state.portfolio.length ? `<b>Değiştir</b>: şu anki ${state.portfolio.length} pozisyonun yerine geçer (yedekten geri yüklerken bunu seç). <b>Üzerine ekle</b>: adetler mevcut pozisyonlara eklenir. ` : ""}Önce mevcut verinin bir kopyası otomatik saklanır.</p>`,
+      <p class="sub">${state.portfolio.length ? `<b>Değiştir</b>: şu anki ${state.portfolio.length} pozisyonun ve <b>bütün işlem geçmişinin</b> yerine geçer. CSV'de tarih ve satışlar yoktur; hepsini geri yüklemek için <b>Yedek yükle</b>'yi kullan. <b>Üzerine ekle</b>: adetler mevcut pozisyonlara eklenir. ` : ""}Önce mevcut verinin bir kopyası otomatik saklanır.</p>`,
       state.portfolio.length ? [["ekle", "Üzerine ekle", "btn2"], ["degistir", "Değiştir"]] : [["degistir", "İçe aktar"]]);
     if (!choice) return;
-    const before = state.portfolio;
-    try {
-      await api("/api/backup/copy", { method: "POST" });
-      state.portfolio = choice === "ekle" ? mergePositions(before, rows) : rows;
-      await saveState();
-      toast(`${rows.length} varlık ${choice === "ekle" ? "eklendi" : "içe aktarıldı"}`);
-    } catch (err) {
-      state.portfolio = before;
-      toast("İçe aktarılamadı, portföy değişmedi: " + err.message, 8000);
-    }
-    renderPortfolio(); renderPerf(); renderPfDividends();
+    try { // sunucu önce otomatik kopya alır; hata olursa hiçbir şey değişmez
+      applyTrades(await tradeApi("POST", "/api/portfolio/import", { mode: choice, rows }));
+      toast(`${rows.length} varlık ${choice === "ekle" ? "eklendi" : "içe aktarıldı"} (tarihsiz başlangıç pozisyonu olarak)`);
+    } catch (err) { toast("İçe aktarılamadı, portföy değişmedi: " + err.message, 8000, true); }
   };
 
   document.getElementById("pfjsonout").onclick = async () => {
@@ -490,7 +483,7 @@ function mountPortfolioExtras(computedRows) {
       state.drawings = state.drawings || {};
       ensureWatchlists();
       toast(`Yedek geri yüklendi. Önceki verin: ${r.copy}`, 8000);
-      renderPortfolio(); renderPerf(); renderPfDividends(); pollAlertEvents(true);
+      renderPortfolio(); renderTrades(); renderReal(); renderPerf(); renderPfDividends(); pollAlertEvents(true);
     } catch (err) { toast("Yedek yüklenemedi: " + err.message, 8000); }
   };
 }
