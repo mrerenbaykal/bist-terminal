@@ -1,9 +1,8 @@
 # Yol haritası
 
-## Hazırlanıyor (v1.2.0)
+## Tamamlandı (v1.1.0 – v1.1.2)
 - Alım-satım geçmişi: tarihli işlemler, komisyon, bedelsiz, satıştan kazanç ve BIST 100 ile karşılaştırmalı gerçek getiri
-
-## Tamamlandı (v1.1.0 ve v1.1.1)
+- Portföy dağılımında hisse ve fonlar için ayrı halka grafikler; yeni EB simgesi, Cinzel ve JetBrains Mono yazı tipleri
 - KAP bildirim alarmı (izleme listeleri + portföy, 5 dakikada bir, Mac/Windows bildirimi)
 - Portföy performansı (BIST 100, USD/TRY, Gram Altın, TÜFE karşılaştırması, $ ve altın değer modu, pozisyon katkısı, 12 ay temettü & YoC)
 - Dolar ($) bazlı mali tablolar ve çeyreklik finansal marj/oran trend kartları
