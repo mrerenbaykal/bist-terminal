@@ -1,3 +1,5 @@
+# tradingview-screener PyPI'dan kaldırıldı; borsapy'nin istediği 3.2.2 sürümü vendor/ klasöründen kurulur (MIT)
+--find-links vendor
 borsapy>=0.11,<1.0
 yfinance>=0.2.50
 fastapi>=0.110
